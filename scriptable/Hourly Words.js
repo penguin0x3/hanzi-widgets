@@ -266,7 +266,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 
 function countSeen(words) { return words.filter(w => progress.seen[w.hanzi]).length; }
 
-function detailHTML(w, pack) {
+function detailHTML(w, pack, canBack) {
   const senses = (w.senses && w.senses.length ? w.senses : [w.short]).filter(Boolean);
   const ex = w.example;
   const known = !!progress.known[w.hanzi];
@@ -292,8 +292,9 @@ ol { margin:0; padding-left:24px; } li { margin:4px 0; }
 .ex .zh { font-size:22px; } .ex .py { color:var(--accent); font-size:15px; margin-top:2px; } .ex .en { color:var(--grey); margin-top:2px; }
 .bar { position:fixed; left:0; right:0; bottom:0; padding:12px 20px 34px; background:var(--bg); border-top:1px solid var(--line);
   display:flex; gap:10px; }
-.bar button { flex:1; font-size:17px; padding:14px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+.bar button { flex:1; font-size:16px; padding:14px 8px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
 .bar button.on { background:var(--accent); color:var(--on); border-color:var(--accent); }
+.bar button[disabled] { color:var(--grey); opacity:.45; }
 .foot { color:var(--grey); font-size:13px; margin-top:28px; }
 /* Tap a character: dictionary card */
 .c.hl { background:var(--soft); border-radius:4px; }
@@ -319,6 +320,7 @@ ${ex ? `<h2>Example</h2><div class="ex"><div class="zh" data-look>${esc(ex.zh)}<
 <div class="foot">Seen ${countSeen(pack.words)} of ${pack.words.length} words in your levels.
 ${ex ? "<br>Example from Tatoeba. " : "<br>"}Meanings from CC-CEDICT.</div>
 <div class="bar">
+<button id="prev" onclick="act('prev')"${canBack ? "" : " disabled"}>Back</button>
 <button id="known" class="${known ? "on" : ""}" onclick="toggleKnown()">${known ? "Known" : "Mark known"}</button>
 <button onclick="act('next')">Next word</button></div>
 <script>
@@ -693,17 +695,30 @@ async function exploreBack(wv, words, mainPage) {
 // in shouldAllowRequest and cancel the navigation, so the page stays open.
 async function showDetail(first, pack) {
   const wv = new WebView();
+  const hist = [first];
+  let at = 0;
   let w = first;
   const deck = { deck: [] };
+  const page = () => detailHTML(w, pack, at > 0);
   let busy = Promise.resolve();
   async function handle(a) {
     if (a === "known") {
       if (progress.known[w.hanzi]) delete progress.known[w.hanzi]; else progress.known[w.hanzi] = 1;
       saveProgress();
+    } else if (a === "prev") {
+      if (at === 0) return;
+      w = hist[--at];
+      await wv.loadHTML(page());
     } else if (a === "next") {
-      w = nextFromDeck(deck, pack);
-      if (!progress.seen[w.hanzi]) { progress.seen[w.hanzi] = 1; saveProgress(); }
-      await wv.loadHTML(detailHTML(w, pack));
+      if (at < hist.length - 1) {
+        w = hist[++at];
+      } else {
+        w = nextFromDeck(deck, pack);
+        hist.push(w);
+        at = hist.length - 1;
+        if (!progress.seen[w.hanzi]) { progress.seen[w.hanzi] = 1; saveProgress(); }
+      }
+      await wv.loadHTML(page());
     } else if (a.startsWith("speak:")) {
       Speech.speak(a.slice(6));
     } else if (a.startsWith("look:")) {
@@ -711,7 +726,7 @@ async function showDetail(first, pack) {
     } else if (a.startsWith("explore:")) {
       await exploreTo(wv, a.slice(8), pack.words);
     } else if (a === "xback") {
-      await exploreBack(wv, pack.words, () => detailHTML(w, pack));
+      await exploreBack(wv, pack.words, page);
     } else if (a.startsWith("write:")) {
       // Run the Write script on this word. Write keeps your place in its own list.
       let p = [];
@@ -727,7 +742,7 @@ async function showDetail(first, pack) {
     busy = busy.then(() => handle(a)).catch(e => console.log("action failed: " + e));
     return false;
   };
-  await wv.loadHTML(detailHTML(w, pack));
+  await wv.loadHTML(page());
   await wv.present(true);
   await busy;
 }

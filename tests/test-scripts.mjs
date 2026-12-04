@@ -200,6 +200,23 @@ check("detail page has one Listen, for the word, not the example", (page.match(/
 check("detail page has one Write button, for the word", (page.match(/>Write<\/button>/g) || []).length === 1);
 o = await run("Hourly Words.js", { dir, query: { word: "晚上", levels: "hsk1-2" }, web: ['write:["晚上","wǎnshang","evening"]'] });
 check("Write button opens the Write script on that word", o.opened.length === 1 && o.opened[0].startsWith("scriptable:///run/Write?word=" + encodeURIComponent("晚上") + "&pinyin=") && o.allowed[0] === false);
+{
+  const hd = newDir();
+  const wordOf = h => (h.match(/<div class="hanzi" data-look>([^<]+)<\/div>/) || [])[1];
+  const h = await run("Hourly Words.js", { dir: hd, query: { word: "晚上", levels: "hsk1-2" }, web: ["next", "next", "prev", "next", "next"] });
+  const ws = h.html.map(wordOf);
+  check("detail page bar has Back, Mark known and Next word", h.html[0].includes("act('prev')") && h.html[0].includes(">Back</button>") && h.html[0].includes(">Mark known</button>") && h.html[0].includes(">Next word</button>"));
+  check("Back is disabled on the first word and enabled after Next", /id="prev"[^>]*disabled/.test(h.html[0]) && !/id="prev"[^>]*disabled/.test(h.html[1]) && !/id="prev"[^>]*disabled/.test(h.html[3]));
+  check("Back and Next walk the word history (W0,W1,W2,W1,W2,W3)", ws.length === 6 && ws[0] === "晚上" && ws[3] === ws[1] && ws[4] === ws[2] && ws[1] !== ws[2] && ws[5] !== ws[1] && ws[5] !== ws[2]);
+  const hp = read(hd, "hanzi-progress.json");
+  check("Back and forward through history do not add extra seen or review entries", Object.keys(hp.seen).length === 3 && Object.keys(hp.review).join(",") === "晚上");
+  const hk = await run("Hourly Words.js", { dir: newDir(), query: { word: "晚上", levels: "hsk1-2" }, web: ["known", "next", "prev"] });
+  check("Known button shows the right state after Back", wordOf(hk.html[2]) === "晚上" && /id="known" class="on"[^>]*>Known<\/button>/.test(hk.html[2]) && (wordOf(hk.html[1]) === "晚上" || !/id="known" class="on"/.test(hk.html[1])) && /id="prev"[^>]*disabled/.test(hk.html[2]));
+  const hp0 = await run("Hourly Words.js", { dir: hd, query: { word: "晚上", levels: "hsk1-2" }, web: ["prev"] });
+  check("Back on the first word does nothing", hp0.html.length === 1 && hp0.allowed[0] === false);
+  const hx = await run("Hourly Words.js", { dir: hd, query: { word: "晚上", levels: "hsk1-2" }, web: ["next", "explore:晚上", "xback"] });
+  check("Explore xback returns to the current word after Next", hx.html.length === 4 && wordOf(hx.html[3]) === wordOf(hx.html[1]) && !/id="prev"[^>]*disabled/.test(hx.html[3]));
+}
 
 // ---------- review of tapped words ----------
 dir = newDir();

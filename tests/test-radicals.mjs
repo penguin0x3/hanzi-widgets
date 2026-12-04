@@ -104,6 +104,16 @@ check("tap on widget opens that radical", chePage.includes('<div class="rad" dat
 check("车 page shows an example sentence with 辆", /class="zh" data-look>[^<]*辆/.test(chePage));
 const nx = await run(null, false, t, { dir: tmp, query: { radical: "车" }, web: ["next", "next"] });
 check("Next radical loads other radicals and keeps the page open", nx.html.length === 3 && nx.allowed.every(x => x === false) && !nx.html[1].includes('<div class="rad" data-look>车</div>'));
+const radOf = h => (h.match(/<div class="rad" data-look>([^<]+)<\/div>/) || [])[1];
+const hist = await run(null, false, t, { dir: tmp, query: { radical: "车" }, web: ["next", "next", "prev", "prev", "next"] });
+const rads = hist.html.map(radOf);
+check("detail page has Back and Next radical buttons", hist.html[0].includes("act('prev')") && hist.html[0].includes(">Back</button>") && hist.html[0].includes("act('next')") && hist.html[0].includes(">Next radical</button>"));
+check("Back is disabled on the first radical and enabled after Next", /id="prev"[^>]*disabled/.test(hist.html[0]) && !/id="prev"[^>]*disabled/.test(hist.html[1]) && /id="prev"[^>]*disabled/.test(hist.html[4]));
+check("Back and Next walk the radical history (A,B,C,B,A,B)", rads.length === 6 && new Set(rads.slice(0, 3)).size === 3 && rads[3] === rads[1] && rads[4] === rads[0] && rads[5] === rads[1]);
+const prev0 = await run(null, false, t, { dir: tmp, query: { radical: "车" }, web: ["prev"] });
+check("Back on the first radical does nothing", prev0.html.length === 1 && prev0.allowed[0] === false);
+const xhist = await run(null, false, t, { dir: tmp, query: { radical: "车" }, web: ["next", "next", "prev", "explore:河", "xback"] });
+check("Explore xback returns to the current radical after Next/Back", xhist.html.length === 6 && radOf(xhist.html[5]) === radOf(xhist.html[3]) && radOf(xhist.html[3]) === radOf(xhist.html[1]) && !/id="prev"[^>]*disabled/.test(xhist.html[5]));
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), "rad-"));
 fs.copyFileSync(DIR + "/radicals.txt", empty + "/radicals.txt");
 const off = await run(null, false, t, { dir: empty });
