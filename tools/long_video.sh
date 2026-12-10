@@ -11,8 +11,8 @@
 #   3. Run:  tools/long_video.sh [minutes per part]
 # The file name becomes the title: "talk.mp4" gives "talk (1/9)", "talk (2/9)" ...
 # A finished video moves to long/done, so it is not cut again. Ends by running make_srt.sh, which
-# sends the parts to the iPhone. Parts get no Vietnamese by themselves (a long video is many AI
-# calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
+# sends the parts to the iPhone. Parts get no translation line by themselves (a long video is many
+# AI calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
 set -euo pipefail
 DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Chinese Shadowing}"
 HERE="$(cd "$(dirname "$0")" && pwd)"

@@ -66,9 +66,8 @@ Run **Chinese Shadowing**. It opens on **My videos**, the list of your videos. (
 **My videos: your own saved videos, offline (for example from Red Note)**
 1. Save a video from Red Note and put it in OneDrive > **Chinese Shadowing** (on the Mac).
 2. On the Mac, run `tools/make_srt.sh`. It reads the subtitles printed on the video and writes an .srt with the same name next to it. Then it copies the video and the .srt to iCloud Drive > Scriptable > **Chinese Shadowing**.
-3. On the iPhone, run Chinese Shadowing. Every video in that iCloud folder is in the list. A row shows the **short title**, and under it in small letters the day, the length and the line you are on, for example `10/12 · 4:37 · 10/133`. The script makes these names (the title comes from the same AI call that makes the Vietnamese) and keeps them in `videos.tsv` in the OneDrive folder; change a title there and run the script again to rename. Tap one: it opens. No file picker. (Why iCloud: on the iPhone a script can only read Scriptable's own folder. Files of OneDrive or Google Drive need the file picker, and that did not work.)
-4. **Vietnamese under each line:** the script also asks an AI model (Kimi first, then Codex) for the Vietnamese meaning of every line, one call a video, and saves it as `<video>.vi.srt`. On the practice page the **Việt** button shows or hides it. You can fix a translation in that file and run the script again.
-5. The first time, the video is copied to Scriptable's folder on the iPhone, so it plays offline and opens at the line where you stopped. **Delete a video** removes the lesson, that copy and the iCloud files (each video is about 10 to 15 MB). The one in OneDrive stays, and `make_srt.sh` does not send it again.
+3. On the iPhone, run Chinese Shadowing. Every video in that iCloud folder is in the list. A row shows the **short title**, and under it in small letters the day, the length and the line you are on, for example `10/12 · 4:37 · 10/133`. The script makes these names (the title comes from an AI call when `ask-agent` is set up; otherwise the file name is shown) and keeps them in `videos.tsv` in the OneDrive folder; change a title there and run the script again to rename. Tap one: it opens. No file picker. (Why iCloud: on the iPhone a script can only read Scriptable's own folder. Files of OneDrive or Google Drive need the file picker, and that did not work.)
+4. The first time, the video is copied to Scriptable's folder on the iPhone, so it plays offline and opens at the line where you stopped. **Delete a video** removes the lesson, that copy and the iCloud files (each video is about 10 to 15 MB). The one in OneDrive stays, and `make_srt.sh` does not send it again.
 
 **Practice**
 - The video is on top, the lines are below with pinyin. The line being spoken moves up right under the video. Tap a line (anywhere on it, also on its words) to jump there: while the video plays it goes on from that line; when it is stopped it plays just that line. **Repeat** plays it again; hold **Repeat** to loop it.
@@ -83,9 +82,10 @@ For a long video (for example a YouTube talk), save it yourself and put it in My
 1. Save the video as .mp4 in OneDrive > **Chinese Shadowing** > **long** (480p is enough). If you can also get its Chinese subtitles as .srt, save them there with the same name (`talk.mp4`, `talk.srt`).
 2. On the Mac, run `tools/long_video.sh`. It downloads nothing. It cuts the video into parts of 12 minutes and sends them to the iPhone. In My videos the parts read "talk (1/9)", "talk (2/9)" and so on.
 3. Without an .srt it reads the subtitles printed on the picture (slow for a long video, and only when the video shows them).
-4. The parts have no Vietnamese line (a long video is many AI calls). To translate one part, remove its line from `.vi-skip` in the Chinese Shadowing folder and run `tools/make_srt.sh`.
 
 `tools/yt_get.sh "https://www.youtube.com/watch?v=..."` does steps 1 and 2 for a YouTube video (needs `brew install yt-dlp`). If YouTube asks to sign in, name one browser profile kept for this: `YT_BROWSER="chrome:Profile 7" tools/yt_get.sh "https://..."`. Press Allow (not Always Allow) when macOS asks for the Keychain password.
+
+All the steps for adding a video, in one place: [docs/add-a-video.md](docs/add-a-video.md).
 
 For your own study only: the video belongs to its maker.
 

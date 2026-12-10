@@ -14,8 +14,8 @@
 # Only that profile's cookies are read, on this Mac, and they go to YouTube only. macOS asks for
 # the Keychain password: press Allow, not Always Allow.
 # Needs yt-dlp and ffmpeg (brew install yt-dlp ffmpeg). Ends by running make_srt.sh, which names
-# the parts and sends them to the iPhone. Parts get no Vietnamese by themselves (a long video is
-# many AI calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
+# the parts and sends them to the iPhone. Parts get no translation line by themselves (a long video
+# is many AI calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
 set -euo pipefail
 DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Chinese Shadowing}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
