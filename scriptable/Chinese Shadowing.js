@@ -528,51 +528,69 @@ function practiceHTML(lesson, settings, theme) {
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{background:${t.bg};color:${t.fg};font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
-#playerWrap{position:sticky;top:0;z-index:30;background:#000}
+body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","PingFang SC",BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+/* Top: room for the phone's status bar and Scriptable's close / share buttons, with the title between them. */
+#top{position:sticky;top:0;z-index:30;background:#111;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+#title{padding:calc(env(safe-area-inset-top) + 6px) 64px 10px;min-height:calc(env(safe-area-inset-top) + 58px);display:flex;align-items:flex-end;justify-content:center;text-align:center;color:#fff;font-size:14px;font-weight:600;line-height:1.3;letter-spacing:.1px}
+#title span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.92}
 #playerWrap .ratio{width:100%;aspect-ratio:16/9;background:#000}
 #playerWrap iframe{width:100%;height:100%;display:block;border:0}
-#banner{display:none;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 14px}
+#banner{display:none;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
-#title{font-size:15px;font-weight:600;line-height:1.3;padding:10px 14px 2px;color:${t.fg}}
-#lines{padding:6px 10px 190px}
-.line{border-radius:12px;padding:12px 12px 14px;margin:6px 0;background:rgba(255,255,255,.45);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.line.active{background:${t.accent2};outline:2px solid ${t.accent}}
-.words{line-height:1.9;word-break:break-word}
-.w{display:inline-block;padding:2px 1px;border-radius:6px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.w:active{background:rgba(0,0,0,.08)}
-ruby{ruby-align:center}
-.hz{font-size:24px;line-height:1.25}
-rt{font-size:13px;line-height:1.2;color:${t.fg};opacity:.85}
-.punct .hz{font-size:24px}
+#lines{padding:14px 14px 200px}
+.line{position:relative;border-radius:18px;padding:14px 16px 16px;margin:0 0 10px;background:rgba(255,255,255,.55);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .2s,box-shadow .2s,opacity .2s;opacity:.62}
+.line.active{opacity:1;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.08),inset 4px 0 0 ${t.accent}}
+.words{line-height:2.15;word-break:break-word}
+.w{display:inline-block;margin:0 3px 0 0;padding:1px 2px;border-radius:8px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;vertical-align:bottom}
+.w:active{background:rgba(0,0,0,.07)}
+ruby{ruby-align:center;ruby-position:over}
+.hz{font-family:"PingFang SC","Hiragino Sans GB",sans-serif;font-size:27px;font-weight:500;line-height:1.2;letter-spacing:1px}
+rt{font-size:16px;font-weight:500;line-height:1.25;color:${t.accent};padding-bottom:2px;letter-spacing:0}
+.line:not(.active) rt{color:${t.muted}}
+.punct{margin-right:0}
+.punct .hz{font-size:27px}
 .wsp{white-space:pre}
 body.hide-pinyin rt{display:none}
 body.hide-hanzi .hz{visibility:hidden}
-.sbar{display:none;height:8px;border-radius:99px;background:rgba(0,0,0,.18);overflow:hidden;margin-top:10px}
+.sbar{display:none;height:4px;border-radius:99px;background:rgba(0,0,0,.08);overflow:hidden;margin-top:12px}
 .sbar.on{display:block}
-.sfill{height:100%;width:100%;background:${t.accent};border-radius:99px}
-#card{display:none;position:fixed;left:10px;right:10px;bottom:calc(118px + env(safe-area-inset-bottom));z-index:50;background:#fff;color:${t.fg};border:2px solid ${t.accent};border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.25)}
-#card.show{display:block}
-#cardWord{font-size:26px;font-weight:700;line-height:1.2}
-.cardEntry{font-size:15px;line-height:1.45;margin-top:6px}
-.cardEntry b{font-weight:600}
+.sfill{height:100%;width:100%;background:${t.accent2};border-radius:99px}
+#card{display:none;position:fixed;left:12px;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));z-index:50;background:#fff;color:${t.fg};border-radius:22px;padding:16px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.22)}
+#card.show{display:block;animation:up .18s ease-out}
+@keyframes up{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+#cardWord{font-family:"PingFang SC",sans-serif;font-size:32px;font-weight:600;line-height:1.2}
+.cardEntry{font-size:15px;line-height:1.45;margin-top:8px}
+.cardEntry b{font-weight:600;color:${t.accent};font-size:17px}
 #cardNote{font-size:13px;color:${t.muted};margin-top:6px;line-height:1.4}
-.cardBtns{display:flex;gap:10px;margin-top:12px}
-.cardBtns button{flex:1;min-height:44px;font-size:16px}
-#bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:${t.bg};border-top:1.5px solid ${t.muted};padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
-.row{display:flex;gap:8px;align-items:stretch}
-.row+.row{margin-top:8px}
-button{appearance:none;-webkit-appearance:none;border:1.5px solid ${t.accent};background:#fff;color:${t.fg};border-radius:10px;font-size:15px;font-weight:600;padding:8px 6px;min-height:44px;flex:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-button.on{background:${t.accent};color:#fff}
-button.loopOn{background:${t.accent2};border-color:${t.accent};color:${t.fg}}
-#playBtn{background:${t.accent};color:#fff;flex:1.4}
-.small{font-size:13px;flex:.8}
+.cardBtns{display:flex;gap:8px;margin-top:14px}
+.cardBtns button{flex:1;height:42px;font-size:15px;border-radius:12px;background:rgba(0,0,0,.05);color:${t.fg}}
+.cardBtns #saveBtn{background:${t.accent};color:#fff}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border-top:.5px solid rgba(0,0,0,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.row+.row{margin-top:10px}
+button{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:${t.fg};font-family:inherit;font-size:14px;font-weight:600;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button:active{opacity:.6}
+.ctl{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;height:52px;justify-content:center;font-size:11px;font-weight:600;color:${t.fg}}
+.ctl svg{width:26px;height:26px;fill:currentColor}
+#playBtn{flex:0 0 60px;width:60px;height:60px;border-radius:50%;background:${t.accent};color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#playBtn svg{width:28px;height:28px;fill:#fff}
+#repeatBtn.loopOn{color:${t.accent}}
+#repeatBtn.loopOn svg{background:${t.accent};fill:#fff;border-radius:8px;padding:2px}
+.seg{display:flex;background:rgba(0,0,0,.06);border-radius:12px;padding:3px;flex:0 0 auto}
+.seg button{height:34px;min-width:46px;padding:0 8px;border-radius:9px;font-size:13px;color:${t.muted}}
+.seg button.on{background:#fff;color:${t.fg};box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.chips{display:flex;gap:6px}
+.chip{height:40px;padding:0 12px;border-radius:12px;background:rgba(0,0,0,.06);color:${t.muted};font-size:13px}
+.chip.on{background:${t.accent};color:#fff}
+.chip.hz2{font-family:"PingFang SC",sans-serif;font-size:16px;min-width:40px;padding:0 10px}
 </style>
 </head>
 <body>
-<div id="playerWrap"><div class="ratio" id="ytBox"><div id="player"></div></div></div>
+<div id="top">
+  <div id="title"><span>${escHtml(lesson.title || "")}</span></div>
+  <div id="playerWrap"><div class="ratio" id="ytBox"><div id="player"></div></div></div>
+</div>
 <div id="banner" role="alert"></div>
-<div id="title">${escHtml(lesson.title || "")}</div>
 <div id="lines">${linesHtml}</div>
 <div id="card">
   <div id="cardWord"></div>
@@ -582,18 +600,22 @@ button.loopOn{background:${t.accent2};border-color:${t.accent};color:${t.fg}}
 </div>
 <div id="bar">
   <div class="row">
-    <button id="prevBtn" type="button">Prev</button>
-    <button id="playBtn" type="button">Play</button>
-    <button id="nextBtn" type="button">Next</button>
-    <button id="repeatBtn" type="button">Repeat</button>
+    <button id="prevBtn" class="ctl" type="button" aria-label="Prev"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5.5v13L9.5 12z"/></svg>Prev</button>
+    <button id="repeatBtn" class="ctl" type="button" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h9.2l-2.1-2.1L15.5 3.5 20 8l-4.5 4.5-1.4-1.4L16.2 9H7a2 2 0 0 0-2 2v1H3v-1a4 4 0 0 1 4-4zm10 10H7.8l2.1 2.1-1.4 1.4L4 16l4.5-4.5 1.4 1.4L7.8 15H17a2 2 0 0 0 2-2v-1h2v1a4 4 0 0 1-4 4z"/></svg><span id="repeatLabel">Repeat</span></button>
+    <button id="playBtn" type="button" aria-label="Play"></button>
+    <button id="shadowBtn" class="ctl" type="button" aria-label="Shadow mode"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg>Shadow</button>
+    <button id="nextBtn" class="ctl" type="button" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5.5v13L14.5 12z"/></svg>Next</button>
   </div>
   <div class="row">
-    <button class="spd small" data-speed="0.5" type="button">0.5x</button>
-    <button class="spd small" data-speed="0.75" type="button">0.75x</button>
-    <button class="spd small" data-speed="1" type="button">1x</button>
-    <button id="shadowBtn" class="small" type="button">Shadow</button>
-    <button id="pinyinBtn" class="small" type="button">Pinyin</button>
-    <button id="hanziBtn" class="small" type="button">Hanzi</button>
+    <div class="seg">
+      <button class="spd" data-speed="0.5" type="button">0.5×</button>
+      <button class="spd" data-speed="0.75" type="button">0.75×</button>
+      <button class="spd" data-speed="1" type="button">1×</button>
+    </div>
+    <div class="chips">
+      <button id="pinyinBtn" class="chip" type="button">pīnyīn</button>
+      <button id="hanziBtn" class="chip hz2" type="button">汉字</button>
+    </div>
   </div>
 </div>
 <script>var LESSON=${lessonJson};var INIT_SETTINGS=${settingsJson};var START_LINE=${startLine};</script>
@@ -672,8 +694,8 @@ function findLineAt(t){
   return lines.length-1;
 }
 function syncButtons(){
-  var pb=$("playBtn");if(pb)pb.textContent=(playerState===1&&!isPausing)?"Pause":"Play";
-  var rb=$("repeatBtn");if(rb){rb.textContent=loopOn?"Loop on":"Repeat";if(loopOn)rb.classList.add("loopOn");else rb.classList.remove("loopOn")}
+  var pb=$("playBtn");if(pb){var playing=playerState===1&&!isPausing;pb.setAttribute("aria-label",playing?"Pause":"Play");pb.innerHTML=playing?'<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'}
+  var rb=$("repeatBtn");if(rb){var rl=$("repeatLabel");if(rl)rl.textContent=loopOn?"Loop on":"Repeat";if(loopOn)rb.classList.add("loopOn");else rb.classList.remove("loopOn")}
   var sb=$("shadowBtn");if(sb){if(settings.shadow)sb.classList.add("on");else sb.classList.remove("on")}
   var py=$("pinyinBtn");if(py){if(settings.showPinyin)py.classList.add("on");else py.classList.remove("on")}
   var hz=$("hanziBtn");if(hz){if(settings.showHanzi)hz.classList.add("on");else hz.classList.remove("on")}
@@ -881,14 +903,17 @@ window.setWord=function(lineIdx,wordIndex,pinyin){
   var el=document.querySelector(sel);
   if(el){var rt=el.querySelector("rt");if(rt)rt.textContent=String(pinyin)}
 };
+// YouTube's own captions would repeat the lines below (or show a translation): turn them off.
+function ccOff(){if(!player)return;try{player.setOption("captions","track",{})}catch(e){}try{player.unloadModule("captions")}catch(e){}try{player.unloadModule("cc")}catch(e){}}
 window.onYouTubeIframeAPIReady=function(){
   try{
     player=new YT.Player("player",{
       videoId:String(LESSON.id||""),
-      playerVars:{playsinline:1,controls:1,rel:0},
+      playerVars:{playsinline:1,controls:1,rel:0,cc_load_policy:0,iv_load_policy:3,modestbranding:1},
       events:{
         onReady:function(){
           playerReady=true;
+          ccOff()
           try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
           if(lines.length&&lines[cur]){
             try{player.seekTo(lines[cur].s,true)}catch(e){}
@@ -899,7 +924,11 @@ window.onYouTubeIframeAPIReady=function(){
         onError:function(e){
           var b=$("banner");if(b){b.textContent="Video can't play here (error "+(e&&typeof e.data!=="undefined"?e.data:"?")+")";b.classList.add("show")}
         },
-        onStateChange:function(e){playerState=e.data;syncButtons()}
+        onStateChange:function(e){
+          playerState=e.data;
+          if(e.data===1&&!window.__ccOff){window.__ccOff=true;ccOff();setTimeout(ccOff,1500)}
+          syncButtons();
+        }
       }
     });
   }catch(err){
