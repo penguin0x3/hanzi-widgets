@@ -557,20 +557,21 @@ function practiceHTML(lesson, settings, theme) {
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","PingFang SC",BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
-/* Top: a coloured head under the phone's status bar and Scriptable's close / share buttons, with the
-   title between them. Under it the video: a quarter of the screen high (a third for a tall video),
-   in its own shape, so there are no black bars. --sat = the room iOS keeps at the top. */
-:root{--sat:env(safe-area-inset-top,0px);--ph:24vh;--ar:1.7778}
-#top{position:fixed;top:0;left:0;right:0;z-index:30;height:calc(var(--sat) + var(--ph) + 12px);padding:calc(var(--sat) + 6px) 8px 6px;background:${t.bg}}
-#head{position:absolute;top:0;left:0;right:0;height:var(--sat);overflow:hidden;background:${t.accent}}
+/* Top: only a thin coloured strip behind the phone's status bar, then the video. iOS keeps room at
+   the top (--sat) for the status bar and for Scriptable's close / share buttons (about 54px); the
+   video uses the buttons' room, so the two buttons sit over its top corners. No title: the screen
+   is for the video, the lines and the bar at the bottom. The video is a quarter of the screen high
+   (a third for a tall video), in its own shape, so there are no black bars. */
+:root{--sat:env(safe-area-inset-top,0px);--hh:max(0px,calc(var(--sat) - 54px));--ph:24vh;--ar:1.7778}
+#top{position:fixed;top:0;left:0;right:0;z-index:30;height:calc(var(--hh) + var(--ph) + 12px);padding:calc(var(--hh) + 6px) 8px 6px;background:${t.bg}}
+#head{position:absolute;top:0;left:0;right:0;height:var(--hh);background:${t.accent}}
 #playerWrap{height:var(--ph);display:flex;justify-content:center}
 #playerWrap .ratio{height:100%;aspect-ratio:var(--ar);max-width:100%;border-radius:12px;overflow:hidden;background:#000}
 #playerWrap iframe,#playerWrap video{width:100%;height:100%;display:block;border:0;object-fit:contain;background:#000}
-#title{position:absolute;left:76px;right:76px;bottom:12px;height:40px;line-height:40px;text-align:center;font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#banner{display:none;position:fixed;left:0;right:0;top:calc(var(--sat) + var(--ph) + 12px);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
+#banner{display:none;position:fixed;left:0;right:0;top:calc(var(--hh) + var(--ph) + 12px);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
-#lines{padding:calc(var(--sat) + var(--ph) + 24px) 12px 140px}
-.line{position:relative;height:124px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;border-radius:14px;padding:10px 14px 12px;margin:0 0 8px;background:rgba(255,255,255,.6);border:2px solid transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;scroll-margin-top:calc(var(--sat) + var(--ph) + 24px)}
+#lines{padding:calc(var(--hh) + var(--ph) + 24px) 12px 140px}
+.line{position:relative;height:124px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;border-radius:14px;padding:10px 14px 12px;margin:0 0 8px;background:rgba(255,255,255,.6);border:2px solid transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;scroll-margin-top:calc(var(--hh) + var(--ph) + 24px)}
 .line.active{background:#fff;border-color:${t.accent}}
 .words{font-size:22px;line-height:1.5;word-break:break-word}
 .w{display:inline-block;margin:0 2px 2px 0;padding:0 1px;border-radius:6px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;vertical-align:bottom}
@@ -625,7 +626,7 @@ button:active{opacity:.6}
 </head>
 <body${hasVi ? ' class="has-vi"' : ''}>
 <div id="top">
-  <div id="head"><div id="title">${escHtml(lesson.title || "")}</div></div>
+  <div id="head"></div>
   <div id="playerWrap"><div class="ratio" id="ytBox"><div id="player"></div></div></div>
 </div>
 <div id="banner" role="alert"></div>
@@ -1053,7 +1054,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 n";
+const VERSION = "2026-12-10 o";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
