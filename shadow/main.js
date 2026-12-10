@@ -14,7 +14,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 o";
+const VERSION = "2026-12-10 p";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -655,8 +655,10 @@ async function listLessons() {
 
 // YouTube videos picked by the owner, shown in the video list until opened (then they are lessons).
 // Each needs Chinese captions. One row has id (the 11 characters of the link), level ("HSK 2") and title.
-// Empty for now: the 10 videos Claude picked were removed on 2026-12-10.
+// The 10 videos Claude picked were removed on 2026-12-10; these are the owner's picks.
 const STARTERS = [
+  { id: "ttkd0t5qTD4", level: "Podcast", title: "Yao Shunyu: training models at Anthropic & Gemini (Zhang Xiaojun)" },
+  { id: "iDaxRNIddME", level: "Podcast", title: "Lindon Gao / Dyna: the fog of robotics (Zhang Xiaojun)" },
 ];
 
 // Lessons saved before the title fix are called "YouTube" (or their id): ask YouTube for the real title once.
