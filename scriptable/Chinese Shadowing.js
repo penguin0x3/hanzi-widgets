@@ -1276,12 +1276,37 @@ async function listLessons() {
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
+// Videos to start with, checked on 2026-12-10: each has Chinese captions made by people
+// (not auto captions) and plays in an embedded player. Easiest first.
+const STARTERS = [
+  { id: "CZl0QTGitGE", level: "HSK 1-2", title: "Love story in a cafe (Blabla Chinese, 6 min)" },
+  { id: "MYQrQvbR8Vk", level: "HSK 1-2", title: "我的一天 My daily routine (Chinese Daily Podcast, 9 min)" },
+  { id: "nxAfRmACtZs", level: "HSK 1-2", title: "Bedtime stories (Chinese Daily Podcast, 20 min)" },
+  { id: "dZrfCAdNAsM", level: "HSK 2", title: "The same China? (Blabla Chinese, 5 min)" },
+  { id: "_C0CqAQowjY", level: "HSK 2", title: "The story of 加油 (Chinese Daily Podcast, 13 min)" },
+  { id: "M1BnUYEYeOg", level: "HSK 2-3", title: "生活中文 Chinese for everyday life (Chinese Podcast Station, 13 min)" },
+  { id: "h3sWrwXxRbI", level: "HSK 2-3", title: "4 things I don't like (Xiaogua Chinese, 7 min)" },
+  { id: "9aMEnl2m0VY", level: "HSK 2-3", title: "Do I regret being a minimalist? (Xiaogua Chinese, 10 min)" },
+  { id: "o9ux0wOcu3U", level: "HSK 2-3", title: "Easy movie talk (Xiaogua Chinese, 14 min)" },
+  { id: "0WsXRQFkY4s", level: "HSK 3", title: "Stories about happiness (Chinese Daily Podcast, 17 min)" },
+];
+async function starters() {
+  const a = new Alert();
+  a.title = "Starter videos";
+  a.message = "Easy videos with Chinese captions. Easiest first.";
+  for (const v of STARTERS) a.addAction(v.level + "  " + v.title);
+  a.addCancelAction("Back");
+  const i = await a.presentSheet();
+  return i >= 0 ? await openVideo(STARTERS[i].id) : null;
+}
+
 // Returns a lesson to open, or null.
 async function library() {
   const lessons = await listLessons();
   const a = new Alert();
   a.title = "Chinese Shadowing";
-  a.message = lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.";
+  a.message = lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.";
+  a.addAction("Starter videos (HSK 1-3)");
   a.addAction("Paste YouTube link");
   a.addAction("Import .srt / .vtt file");
   for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
@@ -1289,12 +1314,13 @@ async function library() {
   a.addCancelAction("Close");
   const i = await a.presentSheet();
   if (i < 0) return null;
-  if (i === 0) {
+  if (i === 0) return await starters();
+  if (i === 1) {
     const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
     return id ? await openVideo(id) : null;
   }
-  if (i === 1) return await importSubtitles(null, null);
-  if (i - 2 < lessons.length) return await withReadings(await loadLesson(lessons[i - 2].id));
+  if (i === 2) return await importSubtitles(null, null);
+  if (i - 3 < lessons.length) return await withReadings(await loadLesson(lessons[i - 3].id));
   const d = new Alert();
   d.title = "Delete which lesson?";
   lessons.forEach(l => d.addDestructiveAction(l.title));

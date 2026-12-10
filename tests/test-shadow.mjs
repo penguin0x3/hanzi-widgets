@@ -192,10 +192,10 @@ check("cancel the link: no lesson, no page", o.html.length === 0);
 // ---------- library ----------
 o = await run({ dir, alerts: [-1] });
 const lib = o.alerts[0];
-check("no link: the library lists the lessons", lib.title === "Chinese Shadowing" && lib.actions[0] === "Paste YouTube link" && lib.actions.some(a => a.startsWith("my video")) && lib.actions.includes("Delete a lesson"));
+check("no link: the library lists the lessons", lib.title === "Chinese Shadowing" && lib.actions[0] === "Starter videos (HSK 1-3)" && lib.actions[1] === "Paste YouTube link" && lib.actions.some(a => a.startsWith("my video")) && lib.actions.includes("Delete a lesson"));
 o = await run({ dir, alerts: [a => a.actions.findIndex(x => x.startsWith("my video"))] });
 check("pick a lesson: it opens", o.html.length === 1);
-o = await run({ dir, alerts: [0, [0, "https://youtu.be/" + ID]] });
+o = await run({ dir, alerts: ["Paste", [0, "https://youtu.be/" + ID]] });
 check("paste a link in the library: opens that lesson", o.html.length === 1 && o.html[0].includes(ID));
 const n0 = fs.readdirSync(path.join(dir, "shadow")).filter(f => f.endsWith(".json") && f !== "settings.json").length;
 o = await run({ dir, alerts: ["Delete a lesson", 0] });
@@ -248,8 +248,18 @@ check("a json3 cue with no start time is skipped", lessonJS0.parseJson3(JSON.str
 // ---------- colours ----------
 fs.mkdirSync(path.join(dir, "hanzi-write"), { recursive: true });
 fs.writeFileSync(path.join(dir, "hanzi-write", "theme.txt"), "coral");
-o = await run({ dir, alerts: [0, [0, "https://youtu.be/" + ID]] });
+o = await run({ dir, alerts: ["Paste", [0, "https://youtu.be/" + ID]] });
 check("Write Colours Blue & Coral is used", o.html[0].includes("#3E5889") && o.html[0].includes("#EF6A45"));
+
+// ---------- starter videos ----------
+dir = newDir();
+fs.writeFileSync(path.join(dir, "dict.txt"), DICT);
+o = await run({ dir, alerts: ["Starter", "Blabla"], capture: [okCapture] });
+check("starter videos: a list of 10, picking one opens it", o.alerts[1].title === "Starter videos" && o.alerts[1].actions.length === 10 && o.urls[0].endsWith("CZl0QTGitGE") && fs.existsSync(lessonFile(dir, "CZl0QTGitGE")) && o.html.length === 1);
+o = await run({ dir, alerts: ["Starter", -1] });
+check("starter videos: Back opens nothing", o.html.length === 0);
+const starterIds = [...fs.readFileSync(path.join(ROOT, "shadow", "main.js"), "utf8").matchAll(/\{ id: "([A-Za-z0-9_-]{11})", level/g)].map(m => m[1]);
+check("starter videos: 10 different valid ids", starterIds.length === 10 && new Set(starterIds).size === 10);
 
 // ---------- lesson logic (shadow/lesson.js) ----------
 const lessonJS = require(path.join(ROOT, "shadow", "lesson.js"));

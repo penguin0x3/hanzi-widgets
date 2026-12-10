@@ -69,6 +69,8 @@ Write needs internet the first time it shows a character. After that, the charac
    - Turn on **Shadow**: after each line the video waits (the line length plus 1 second) so you can say it, then plays the next line.
    - **0.5x / 0.75x / 1x** change the speed. **Pinyin** and **Hanzi** hide a row.
    - Tap a word for its meaning, **Listen** and **Save** (it goes to your words, like Add Word). Hold a word to change its pinyin.
+No video yet? Run **Chinese Shadowing** and tap **Starter videos (HSK 1-3)**: 10 easy videos with Chinese captions, easiest first.
+
 5. Next time, run **Chinese Shadowing** with no link: your lessons are listed and open at the line where you stopped.
 
 No Chinese captions? Get an .srt or .vtt file for the video, then in Chinese Shadowing tap **Import .srt / .vtt file** (or share the file to Chinese Shadowing) and paste the video link.
