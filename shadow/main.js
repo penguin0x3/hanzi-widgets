@@ -312,14 +312,35 @@ function fileId(name) {
   return ("v" + h1.toString(36) + h2.toString(36) + "0000000000").slice(0, 11);
 }
 async function pickFile() {
-  try { const p = await DocumentPicker.openFile(); return p ? String(Array.isArray(p) ? p[0] : p) : null; }
+  try { const p = await DocumentPicker.openFile(); return p ? cleanPath(Array.isArray(p) ? p[0] : p) : null; }
   catch (e) { return null; } // cancelled
 }
+// Some pickers give a "file://" link with %20 for spaces: turn it into a plain path.
+function cleanPath(p) {
+  let s = String(p);
+  if (/^file:\/\//i.test(s)) { s = s.replace(/^file:\/\//i, ""); try { s = decodeURIComponent(s); } catch (e) {} }
+  return s;
+}
 const baseName = p => String(p).split("/").pop();
+const errText = e => String((e && e.message) || e || "unknown error").slice(0, 200);
+// Read a text file. Tries 3 ways; lastError keeps the reason when all fail.
+let lastError = "";
 function readAny(p) {
-  try { if (local.fileExists(p)) return local.readString(p); } catch (e) {}
-  try { if (fm.fileExists(p)) return fm.readString(p); } catch (e) {}
+  lastError = "";
+  try { if (local.fileExists(p)) return local.readString(p); } catch (e) { lastError = errText(e); }
+  try { if (fm.fileExists(p)) return fm.readString(p); } catch (e) { lastError = errText(e); }
+  try { const d = Data.fromFile(p); if (d) return d.toRawString(); } catch (e) { lastError = errText(e); }
+  if (!lastError) lastError = "the file is not there";
   return null;
+}
+// Copy the video. copy() can fail for a file from another app (OneDrive), so read and write it too.
+function copyAny(from, to) {
+  let why = "";
+  try { local.copy(from, to); if (local.fileExists(to)) return ""; } catch (e) { why = errText(e); }
+  try { if (local.fileExists(to)) local.remove(to); } catch (e) {}
+  try { const d = local.read(from); if (d) { local.write(to, d); if (local.fileExists(to)) return ""; } } catch (e) { why = errText(e); }
+  try { const d = Data.fromFile(from); if (d) { local.write(to, d); if (local.fileExists(to)) return ""; } } catch (e) { why = errText(e); }
+  return why || "the file is not there";
 }
 
 // My videos: Add video, your video lessons (with the line you are on), Delete. null = Back.
@@ -355,12 +376,12 @@ async function addVideo() {
   const first = await pickFile();
   if (!first) return null;
   let video = VIDEO_EXT.test(first) ? first : null, sub = SUB_EXT.test(first) ? first : null;
-  if (!video && !sub) { await info("Not a video", "Pick a video file (.mp4 or .mov), then its .srt file."); return null; }
+  if (!video && !sub) { await info("Not a video", "You picked: " + baseName(first) + "\n\nPick a video file (.mp4 or .mov), then its .srt file."); return null; }
   const second = await pickFile();
   if (!second) return null;
   if (!video && VIDEO_EXT.test(second)) video = second;
   if (!sub && SUB_EXT.test(second)) sub = second;
-  if (!video) { await info("No video picked", "Pick a video file (.mp4 or .mov) and its .srt file."); return null; }
+  if (!video) { await info("No video picked", "You picked: " + baseName(first) + ", " + baseName(second) + "\n\nPick a video file (.mp4 or .mov) and its .srt file."); return null; }
   if (!sub) { await info("No subtitles picked", "Pick the .srt file of the video too. Make it on the Mac first (tools/make_srt.sh)."); return null; }
   const lesson = await videoLesson(video, sub);
   // The picker gives a temporary copy: remove it, so a 15 MB file does not stay behind.
@@ -375,16 +396,18 @@ async function videoLesson(video, sub) {
   const old = await loadLesson(id);
   if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) return await withReadings(old);
   const text = readAny(sub);
-  if (!text) { await info("Could not read the subtitles", "Try again. If it is in OneDrive, open it in the Files app once first."); return null; }
+  if (!text) { await info("Could not read the subtitles", baseName(sub) + ": " + lastError + "\n\nIf it is in OneDrive, open it in the Files app once first, then try again."); return null; }
   const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
   if (!lines.length) { await info("No lines found", "The subtitle file is empty or not .srt / .vtt."); return null; }
+  let why = "";
   try {
     if (!local.fileExists(VIDEO_DIR)) local.createDirectory(VIDEO_DIR, true);
     const copy = local.joinPath(VIDEO_DIR, file);
     if (local.fileExists(copy)) local.remove(copy);
-    local.copy(video, copy);
-  } catch (e) {
-    await info("Could not copy the video", "Try again. If it is in OneDrive, open it in the Files app once first.");
+    why = copyAny(video, copy);
+  } catch (e) { why = errText(e); }
+  if (why) {
+    await info("Could not copy the video", baseName(video) + ": " + why + "\n\nIf it is in OneDrive, open it in the Files app once first, then try again.");
     return null;
   }
   await warnNoDict();
