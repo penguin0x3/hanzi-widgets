@@ -1026,7 +1026,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: f
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 e";
+const VERSION = "2026-12-10 f";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -1156,7 +1156,13 @@ function captureJS(pickSrc) {
   }
   const t0 = Date.now();
   let track = null, tracks = [];
-  const title = () => (document.title || "").replace(/\\s*-\\s*YouTube\\s*$/, "").trim();
+  // On the mobile page document.title is just "YouTube": ask the player for the video's title first.
+  const title = () => {
+    let t = "";
+    try { const p = document.getElementById("movie_player"); t = (p && p.getVideoData && p.getVideoData().title) || ""; } catch (e) {}
+    if (!t) t = (document.title || "").replace(/\\s*-\\s*YouTube\\s*$/, "").trim();
+    return t === "YouTube" ? "" : t;
+  };
   const tick = setInterval(() => {
     const p = document.getElementById("movie_player");
     const ad = !!document.querySelector(".ad-showing");
@@ -1472,7 +1478,7 @@ async function listLessons() {
     if (!/^[A-Za-z0-9_-]{11}\.json$/.test(n)) continue;
     const id = n.slice(0, 11);
     const l = cleanLesson(await readJSON(fm.joinPath(DIR, n), null), id);
-    if (l) out.push({ id, title: l.title, n: l.lines.length, last: l.last || 0, mtime: fm.modificationDate(fm.joinPath(DIR, n)) });
+    if (l) out.push({ id, title: l.title, source: l.source, n: l.lines.length, last: l.last || 0, mtime: fm.modificationDate(fm.joinPath(DIR, n)) });
   }
   return out.sort((a, b) => b.mtime - a.mtime);
 }
@@ -1501,29 +1507,42 @@ async function starters() {
   return i >= 0 ? await openVideo(STARTERS[i].id) : null;
 }
 
-// Returns a lesson to open, or null.
-async function library() {
-  const lessons = await listLessons();
+// Lessons saved before the title fix are called "YouTube" (or their id): ask YouTube for the real title once.
+async function fixTitle(l) {
+  if (l.source !== "youtube" || (l.title && l.title !== "YouTube" && l.title !== l.id)) return;
+  try {
+    const r = new Request("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + l.id));
+    r.timeoutInterval = 10;
+    const t = (await r.loadJSON()).title;
+    if (!t) return;
+    const full = await loadLesson(l.id);
+    if (full) { full.title = t; saveLesson(full); }
+    l.title = t;
+  } catch (e) {}
+}
+
+// YouTube: your YouTube lessons, starter videos, a link, or an .srt file. null = Back.
+async function youtubeMenu() {
+  const lessons = (await listLessons()).filter(l => l.source !== "video");
+  for (const l of lessons) await fixTitle(l);
   const a = new Alert();
-  a.title = "Chinese Shadowing";
-  a.message = (lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.") + "\nVersion " + VERSION;
-  a.addAction("My videos (OneDrive)");
-  a.addAction("Starter videos (HSK 1-3)");
+  a.title = "YouTube";
+  a.message = lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, or paste a link.";
   a.addAction("Paste YouTube link");
+  a.addAction("Starter videos (HSK 1-3)");
   a.addAction("Import .srt / .vtt file");
   for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
   if (lessons.length) a.addDestructiveAction("Delete a lesson");
-  a.addCancelAction("Close");
+  a.addCancelAction("Back");
   const i = await a.presentSheet();
   if (i < 0) return null;
-  if (i === 0) return await myVideos();
-  if (i === 1) return await starters();
-  if (i === 2) {
+  if (i === 0) {
     const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
     return id ? await openVideo(id) : null;
   }
-  if (i === 3) return await importSubtitles(null, null);
-  if (i - 4 < lessons.length) return await withReadings(await loadLesson(lessons[i - 4].id));
+  if (i === 1) return await starters();
+  if (i === 2) return await importSubtitles(null, null);
+  if (i - 3 < lessons.length) return await withReadings(await loadLesson(lessons[i - 3].id));
   const d = new Alert();
   d.title = "Delete which lesson?";
   lessons.forEach(l => d.addDestructiveAction(l.title));
@@ -1531,6 +1550,22 @@ async function library() {
   const k = await d.presentSheet();
   if (k >= 0) fm.remove(lessonPath(lessons[k].id));
   return null;
+}
+
+// The first screen: two buttons. Back in a list comes here again; Close ends.
+async function library() {
+  for (;;) {
+    const a = new Alert();
+    a.title = "Chinese Shadowing";
+    a.message = "Version " + VERSION;
+    a.addAction("YouTube");
+    a.addAction("My videos (OneDrive)");
+    a.addCancelAction("Close");
+    const i = await a.presentSheet();
+    if (i < 0) return null;
+    const lesson = i === 0 ? await youtubeMenu() : await myVideos();
+    if (lesson) return lesson;
+  }
 }
 
 async function openVideo(id) {

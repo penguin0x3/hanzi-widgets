@@ -195,14 +195,18 @@ check("cancel the link: no lesson, no page", o.html.length === 0);
 // ---------- library ----------
 o = await run({ dir, alerts: [-1] });
 const lib = o.alerts[0];
-check("no link: the library lists the lessons", lib.title === "Chinese Shadowing" && lib.actions[0] === "My videos (OneDrive)" && lib.actions[1] === "Starter videos (HSK 1-3)" && lib.actions[2] === "Paste YouTube link" && lib.actions.some(a => a.startsWith("my video")) && lib.actions.includes("Delete a lesson"));
+check("no link: the first screen has two buttons, YouTube and My videos", lib.title === "Chinese Shadowing" && lib.actions.join("|") === "YouTube|My videos (OneDrive)");
+o = await run({ dir, alerts: ["YouTube", -1] });
+const yt = o.alerts[1];
+check("YouTube lists the lessons with Paste, Starter, Import and Delete", yt.title === "YouTube" && yt.actions[0] === "Paste YouTube link" && yt.actions[1] === "Starter videos (HSK 1-3)" && yt.actions[2] === "Import .srt / .vtt file" && yt.actions.some(a => a.startsWith("my video")) && yt.actions.includes("Delete a lesson"));
+check("Back in YouTube goes to the first screen again", o.alerts.length === 3 && o.alerts[2].title === "Chinese Shadowing");
 check("the library shows the version", /Version \d{4}-\d\d-\d\d/.test(lib.message));
-o = await run({ dir, alerts: [a => a.actions.findIndex(x => x.startsWith("my video"))] });
+o = await run({ dir, alerts: ["YouTube", a => a.actions.findIndex(x => x.startsWith("my video"))] });
 check("pick a lesson: it opens", o.html.length === 1);
-o = await run({ dir, alerts: ["Paste", [0, "https://youtu.be/" + ID]] });
+o = await run({ dir, alerts: ["YouTube", "Paste", [0, "https://youtu.be/" + ID]] });
 check("paste a link in the library: opens that lesson", o.html.length === 1 && o.html[0].includes(ID));
 const n0 = fs.readdirSync(path.join(dir, "shadow")).filter(f => f.endsWith(".json") && f !== "settings.json").length;
-o = await run({ dir, alerts: ["Delete a lesson", 0] });
+o = await run({ dir, alerts: ["YouTube", "Delete a lesson", 0] });
 const n1 = fs.readdirSync(path.join(dir, "shadow")).filter(f => f.endsWith(".json") && f !== "settings.json").length;
 check("delete a lesson removes its file", n1 === n0 - 1);
 
@@ -210,12 +214,12 @@ check("delete a lesson removes its file", n1 === n0 - 1);
 dir = newDir();
 fs.writeFileSync(path.join(dir, "dict.txt"), DICT);
 fs.writeFileSync(srt.replace(/^.*\//, dir + "/"), SRT);
-o = await run({ dir, alerts: ["Import", [0, "https://youtu.be/PPPPPPPPPPP"]], picked: [path.join(dir, "my video.srt")] });
+o = await run({ dir, alerts: ["YouTube", "Import", [0, "https://youtu.be/PPPPPPPPPPP"]], picked: [path.join(dir, "my video.srt")] });
 check("the file picker gives a list: the first file is used", fs.existsSync(lessonFile(dir, "PPPPPPPPPPP")));
-o = await run({ dir, alerts: ["Import"] });
-check("cancel the file picker: no message, no page", o.alerts.length === 1 && o.html.length === 0);
+o = await run({ dir, alerts: ["YouTube", "Import"] });
+check("cancel the file picker: no message, no page", o.alerts.map(x => x.title).join("|") === "Chinese Shadowing|YouTube|Chinese Shadowing" && o.html.length === 0);
 fs.writeFileSync(path.join(dir, "big.srt"), SRT + "x".repeat(3200 * 1024));
-o = await run({ dir, alerts: ["Import", -1], picked: path.join(dir, "big.srt") });
+o = await run({ dir, alerts: ["YouTube", "Import", -1], picked: path.join(dir, "big.srt") });
 check("a file over 3 MB is refused", o.alerts.some(a => a.title === "File too big") && o.html.length === 0);
 
 fs.writeFileSync(path.join(dir, "mywords.txt"), "朋友 | péngyou | friend\n");
@@ -252,15 +256,15 @@ check("a json3 cue with no start time is skipped", lessonJS0.parseJson3(JSON.str
 // ---------- colours ----------
 fs.mkdirSync(path.join(dir, "hanzi-write"), { recursive: true });
 fs.writeFileSync(path.join(dir, "hanzi-write", "theme.txt"), "coral");
-o = await run({ dir, alerts: ["Paste", [0, "https://youtu.be/" + ID]] });
+o = await run({ dir, alerts: ["YouTube", "Paste", [0, "https://youtu.be/" + ID]] });
 check("Write Colours Blue & Coral is used", o.html[0].includes("#3E5889") && o.html[0].includes("#EF6A45"));
 
 // ---------- starter videos ----------
 dir = newDir();
 fs.writeFileSync(path.join(dir, "dict.txt"), DICT);
-o = await run({ dir, alerts: ["Starter", "Blabla"], capture: [okCapture] });
-check("starter videos: a list of 10, picking one opens it", o.alerts[1].title === "Starter videos" && o.alerts[1].actions.length === 10 && o.urls[0].endsWith("CZl0QTGitGE") && fs.existsSync(lessonFile(dir, "CZl0QTGitGE")) && o.html.length === 1);
-o = await run({ dir, alerts: ["Starter", -1] });
+o = await run({ dir, alerts: ["YouTube", "Starter", "Blabla"], capture: [okCapture] });
+check("starter videos: a list of 10, picking one opens it", o.alerts[2].title === "Starter videos" && o.alerts[2].actions.length === 10 && o.urls[0].endsWith("CZl0QTGitGE") && fs.existsSync(lessonFile(dir, "CZl0QTGitGE")) && o.html.length === 1);
+o = await run({ dir, alerts: ["YouTube", "Starter", -1] });
 check("starter videos: Back opens nothing", o.html.length === 0);
 const starterIds = [...fs.readFileSync(path.join(ROOT, "shadow", "main.js"), "utf8").matchAll(/\{ id: "([A-Za-z0-9_-]{11})", level/g)].map(m => m[1]);
 check("starter videos: 10 different valid ids", starterIds.length === 10 && new Set(starterIds).size === 10);
@@ -307,13 +311,13 @@ const vlesson = fs.readdirSync(path.join(dir, "shadow")).filter(f => /^v.{10}\.j
 check("a video with subtitles: a lesson is saved with the file name", !!vlesson && vlesson.source === "video" && vlesson.file === "talk one.MP4" && vlesson.lines.length === 2);
 check("the video is copied next to the page, and the page is loaded from a file", vfiles.includes(vlesson.id + ".mp4") && vfiles.includes("practice.html") && (o.files || []).length === 1 && o.bases[0] === "file");
 check("the page plays the video file, not YouTube", o.html[0].includes('"video":"' + vlesson.id + '.mp4"') && fs.readFileSync(path.join(cache, vlesson.id + ".mp4"), "utf8") === "fake video 1");
-check("the lesson is in the library", (await run({ dir, bookmark: vids, alerts: [-1] })).alerts[0].actions.some(a => a.startsWith("talk one")));
+check("a video lesson is not listed under YouTube", !(await run({ dir, bookmark: vids, alerts: ["YouTube", -1] })).alerts[1].actions.some(a => a.startsWith("talk one")));
 fs.writeFileSync(path.join(vids, "talk two.srt"), SRT);
 o = await run({ dir, bookmark: vids, alerts: ["My videos", "talk two"] });
 check("only the video being practised stays in the copy folder", fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 1);
 fs.rmSync(path.join(vids, "talk one.MP4"));
-o = await run({ dir, bookmark: vids, alerts: [a => a.actions.findIndex(x => x.startsWith("talk one")), -1] });
-check("the video file was removed: says so, no page", o.alerts.some(a => a.title === "Video not found") && o.html.length === 0);
+o = await run({ dir, bookmark: vids, alerts: ["My videos", -1] });
+check("the video file was removed: My videos no longer lists it", !o.alerts[1].actions.some(x => x.startsWith("talk one")));
 check("file ids are stable and 11 characters", (() => { const src = fs.readFileSync(path.join(ROOT, "shadow", "main.js"), "utf8"); const f = new Function(src.match(/function fileId\(name\) \{[\s\S]*?\n\}/)[0] + "; return fileId;")(); return f("a.mp4") === f("a.mp4") && f("a.mp4") !== f("b.mp4") && /^[A-Za-z0-9]{11}$/.test(f("talk one.MP4")); })());
 
 // ---------- lesson logic (shadow/lesson.js) ----------
