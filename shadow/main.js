@@ -10,11 +10,11 @@ const THEMES = {
   green: { bg: "#EEF7E8", fg: "#1E2A22", accent: "#108652", accent2: "#97DF67", muted: "#6B7F72" },
   coral: { bg: "#DED9D3", fg: "#1F2633", accent: "#3E5889", accent2: "#EF6A45", muted: "#6E6A66" },
 };
-const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: false, gap: 1 };
+const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed: 1, shadow: false, gap: 1 };
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 l";
+const VERSION = "2026-12-10 m";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -439,10 +439,43 @@ async function myVideos() {
         try { if (full && full.file && local.fileExists(local.joinPath(VIDEO_DIR, full.file))) local.remove(local.joinPath(VIDEO_DIR, full.file)); } catch (e) {}
         fm.remove(lessonPath(r.l.id));
       }
-      if (r.v) { removeInbox(r.v.name); if (r.v.sub) removeInbox(r.v.sub); }
+      if (r.v) { removeInbox(r.v.name); if (r.v.sub) removeInbox(r.v.sub); removeInbox(r.v.name.replace(VIDEO_EXT, "") + ".vi.srt"); }
     }
   }
 }
+
+// The Vietnamese meaning of each line: "<video name>.vi.srt" next to the video, made on the Mac by
+// an AI model (tools/make_srt.sh). Same times as the subtitles, so a line takes the Vietnamese
+// rows that start inside it. Returns true when the lesson changed.
+function viCues(text) {
+  const out = [];
+  const sec = t => { const m = String(t).trim().match(/^(?:(\d+):)?(\d+):(\d+)[,.](\d+)/); return m ? (Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number("0." + m[4])) : NaN; };
+  for (const block of String(text).replace(/^\uFEFF/, "").replace(/\r/g, "").split(/\n\s*\n/)) {
+    const rows = block.split("\n").filter(r => r.trim());
+    const t = rows.findIndex(r => r.includes("-->"));
+    if (t < 0) continue;
+    const s = sec(rows[t].split("-->")[0]), words = rows.slice(t + 1).join(" ").trim();
+    if (isFinite(s) && words) out.push({ s, words });
+  }
+  return out;
+}
+async function addVietnamese(lesson, viPath) {
+  await fetchDown(viPath);
+  let text = "";
+  try { if (fm.fileExists(viPath)) text = fm.readString(viPath) || ""; } catch (e) {}
+  if (!text || lesson.viN === text.length) return false; // none, or this file is already in the lesson
+  const cues = viCues(text);
+  if (!cues.length) return false;
+  lesson.lines.forEach((line, i) => {
+    const next = lesson.lines[i + 1];
+    const end = next ? Math.max(line.s + 0.05, next.s - 0.05) : Infinity;
+    const mine = cues.filter(c => (i === 0 || c.s >= line.s - 0.05) && c.s < end);
+    if (mine.length) line.vi = mine.map(c => c.words).join(" "); else delete line.vi;
+  });
+  lesson.viN = text.length;
+  return true;
+}
+const viFile = video => fm.joinPath(INBOX, baseName(video).replace(VIDEO_EXT, "") + ".vi.srt");
 
 // Make the lesson of a video in the iCloud folder (or open the one it has). Returns it, or null.
 async function videoLesson(video, sub, title) {
@@ -452,7 +485,10 @@ async function videoLesson(video, sub, title) {
   // The same video added again: open its lesson where you stopped.
   const old = await loadLesson(id);
   if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) {
-    if (title && old.title !== title) { old.title = title; saveLesson(old); } // the name was changed on the Mac
+    let changed = false;
+    if (title && old.title !== title) { old.title = title; changed = true; } // the name was changed on the Mac
+    if (await addVietnamese(old, viFile(video))) changed = true; // the Vietnamese came later, or was changed
+    if (changed) saveLesson(old);
     return await withReadings(old);
   }
   const text = await readAny(sub);
@@ -473,6 +509,7 @@ async function videoLesson(video, sub, title) {
   await warnNoDict();
   const lesson = makeLesson({ id, title: title || name.replace(VIDEO_EXT, ""), source: "video", track: null, lines }, await getDictMap(), new Date());
   lesson.file = file;
+  await addVietnamese(lesson, viFile(video));
   saveLesson(lesson);
   return lesson;
 }

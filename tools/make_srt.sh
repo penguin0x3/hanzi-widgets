@@ -27,28 +27,43 @@ for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
 done
 rm -rf "$WORK/frames"
 
+# Vietnamese meaning of each line, and a short English title, from an AI model: one call a video.
+# It writes "<video>.vi.srt" (same times, Vietnamese text); the app shows it under each line.
+# Models are tried in order until one answers (SHADOW_AI, "|" between them; each is the
+# arguments of ask-agent). No ask-agent on this Mac: no Vietnamese, and the app shows the file name.
+AI="${SHADOW_AI:-opencode -m opencode-go/kimi-k3.1-pro|codex}"
+for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
+  name="$(basename "$v")"; base="${v%.*}"
+  [ -f "$base.srt" ] || continue
+  [ -f "$base.vi.srt" ] && continue
+  command -v ask-agent >/dev/null 2>&1 || { echo "no ask-agent: no Vietnamese for $name"; continue; }
+  ask="$(python3 "$HERE/subs/translate.py" prompt "$base.srt")"
+  IFS='|' read -ra routes <<< "$AI"
+  for route in "${routes[@]}"; do
+    echo "== Vietnamese for $name ($route)"
+    # shellcheck disable=SC2086
+    run="$(ask-agent $route --no-context --timeout 600 --label "translate video" "$ask" 2>&1 | sed -n 's/^ask-agent: .* folder \(.*\)$/\1/p' | tail -1)" || true
+    if [ -n "$run" ] && [ -s "$run/answer.md" ] && python3 "$HERE/subs/translate.py" apply "$base.srt" "$run/answer.md" "$base.vi.srt" > "$WORK/title.txt"; then
+      cp "$WORK/title.txt" "$base.title.tmp"
+      break
+    fi
+    echo "   no answer from $route"
+  done
+done
+
 # The name of each video in the app: "day/month · length · short English title".
 # Kept in videos.tsv (file name, day/month, seconds, title; tabs between). You can edit the titles.
 # The day is in the file name when it starts with yyyymmdd (a phone upload), else the file's date.
-# The title comes from another AI model through ask-agent when that is on this Mac; if not, it
-# stays empty and the app shows the file name.
 INDEX="$DIR/videos.tsv"
 touch "$INDEX"
 for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
   name="$(basename "$v")"; base="${v%.*}"
   [ -f "$base.srt" ] || continue
+  title=""; if [ -f "$base.title.tmp" ]; then title="$(head -1 "$base.title.tmp")"; rm -f "$base.title.tmp"; fi
   if cut -f1 "$INDEX" | grep -qxF "$name"; then continue; fi
   if [[ "$name" =~ ^(20[0-9]{2})([0-9]{2})([0-9]{2})[_-] ]]; then day="$((10#${BASH_REMATCH[3]}))/$((10#${BASH_REMATCH[2]}))"
   else day="$(date -r "$v" +%-d/%-m)"; fi
   secs="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$v" | cut -d. -f1)"
-  title=""
-  if command -v ask-agent >/dev/null 2>&1; then
-    lines="$(grep -v -e '^[0-9]*$' -e '-->' "$base.srt" | grep . | head -20 | tr '\n' ' ')"
-    run="$(ask-agent codex --no-context --timeout 120 --label "video title" "Give a short English title (2 to 4 words, Title Case, no quotes, no punctuation) for a Chinese video that starts with these subtitle lines. Print only the title on one line, nothing else. Do not run commands or write files.
-
-$lines" 2>&1 | sed -n 's/^ask-agent: .* folder \(.*\)$/\1/p' | tail -1)" || true
-    if [ -n "$run" ] && [ -f "$run/answer.md" ]; then title="$(grep . "$run/answer.md" | tail -1 | tr -d '\t"' | cut -c1-40 || true)"; fi
-  fi
   printf '%s\t%s\t%s\t%s\n' "$name" "$day" "${secs:-0}" "$title" >> "$INDEX"
   echo "named: $name = $day, ${secs:-0} s, ${title:-(no title)}"
 done
@@ -65,8 +80,16 @@ if [ -d "$SCRIPTABLE" ]; then
     [ -f "$base.srt" ] || continue
     if grep -qxF "$name" "$SENT"; then continue; fi
     cp "$v" "$base.srt" "$SCRIPTABLE/Chinese Shadowing/"
+    [ -f "$base.vi.srt" ] && cp "$base.vi.srt" "$SCRIPTABLE/Chinese Shadowing/"
     echo "$name" >> "$SENT"
     echo "sent to iPhone: $name"
+  done
+  # Vietnamese made after the video was sent: send it too, if the video is still in iCloud.
+  for t in "$DIR"/*.vi.srt; do
+    tb="$(basename "${t%.vi.srt}")"
+    there=""; for x in "$SCRIPTABLE/Chinese Shadowing/$tb".[mM]*; do there=1; done
+    [ -n "$there" ] || continue
+    cmp -s "$t" "$SCRIPTABLE/Chinese Shadowing/$tb.vi.srt" || { cp "$t" "$SCRIPTABLE/Chinese Shadowing/"; echo "sent Vietnamese: $tb"; }
   done
 else
   echo "iCloud Drive > Scriptable is not on this Mac: videos not sent to the iPhone"

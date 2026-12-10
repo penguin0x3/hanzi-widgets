@@ -329,6 +329,18 @@ check("a video lesson is not listed under YouTube", !(await run({ dir, alerts: [
 }
 fs.writeFileSync(path.join(vids, "talk one.MP4"), "fake video 1");
 fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
+{ // "<video>.vi.srt" from the Mac: Vietnamese under each line, also when it comes after the lesson was made
+  let r = await run({ dir, alerts: ["My videos", "talk one"] });
+  check("no Vietnamese file: no Vietnamese rows, no has-vi on the page", r.html.length === 1 && !r.html[0].includes('class="vi"') && !r.html[0].includes('<body class="has-vi"'));
+  fs.writeFileSync(path.join(vids, "talk one.vi.srt"), "1\n00:00:01,000 --> 00:00:03,000\nXin chào <b>\n\n2\n00:00:03,000 --> 00:00:05,500\nTôi rất khỏe\n");
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
+  const lv = readLesson(dir, vlesson.id);
+  check("a Vietnamese file added later goes into the lesson, the line you are on is kept", lv.lines[0].vi === "Xin chào <b>" && lv.lines[1].vi === "Tôi rất khỏe" && lv.last === 1 && r.html[0].includes("START_LINE=1"));
+  check("the page shows the Vietnamese under each line (escaped) and the Việt button", r.html[0].includes('<body class="has-vi"') && r.html[0].includes('<div class="vi">Xin chào &lt;b&gt;</div>') && r.html[0].includes('id="viBtn"'));
+  r = await run({ dir, alerts: ["My videos", "talk one"], web: ["set:showVi:false"] });
+  check("the Việt button is remembered", JSON.parse(fs.readFileSync(path.join(dir, "shadow", "settings.json"), "utf8")).showVi === false);
+  r = await run({ dir, alerts: ["My videos", "talk one"], web: ["set:showVi:true"] });
+}
 { // videos.tsv from the Mac names the rows: day/month, length, short title
   fs.writeFileSync(path.join(vids, "videos.tsv"), "talk one.MP4\t10/12\t103\tBroken Hat\ntalk two.mp4\t9/12\t65\t\n");
   let r = await run({ dir, alerts: ["My videos", -1] });
@@ -339,7 +351,7 @@ fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
   const sv = readLesson(dir, vlesson.id); sv.title = "talk one"; fs.writeFileSync(lessonFile(dir, vlesson.id), JSON.stringify(sv));
 }
 o = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk one"), -1] });
-check("delete a video removes its lesson, its iPhone copy and its iCloud files", !fs.existsSync(path.join(dir, "shadow", vlesson.id + ".json")) && !fs.existsSync(path.join(cache, vlesson.file)) && !fs.existsSync(path.join(vids, "talk one.MP4")) && !fs.existsSync(path.join(vids, "talk one.srt")) && fs.existsSync(path.join(vids, "talk two.mp4")));
+check("delete a video removes its lesson, its iPhone copy and its iCloud files", !fs.existsSync(path.join(dir, "shadow", vlesson.id + ".json")) && !fs.existsSync(path.join(cache, vlesson.file)) && !fs.existsSync(path.join(vids, "talk one.MP4")) && !fs.existsSync(path.join(vids, "talk one.srt")) && !fs.existsSync(path.join(vids, "talk one.vi.srt")) && fs.existsSync(path.join(vids, "talk two.mp4")));
 o = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk three"), -1] });
 check("delete a video that is still in the cloud removes its placeholder", !fs.existsSync(path.join(vids, ".talk three.mp4.icloud")) && !fs.existsSync(path.join(vids, "talk three.SRT")));
 fs.writeFileSync(path.join(dir, "shadow", "vGONE000001.json"), JSON.stringify(Object.assign({}, vlesson, { id: "vGONE000001", title: "gone", file: "vGONE000001.mp4" })));

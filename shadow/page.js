@@ -1,6 +1,6 @@
 "use strict";
 
-var DEFAULT_SETTINGS = { showPinyin: true, showHanzi: true, speed: 1, shadow: false, gap: 1 };
+var DEFAULT_SETTINGS = { showPinyin: true, showHanzi: true, showVi: true, speed: 1, shadow: false, gap: 1 };
 var DEFAULT_THEME = { bg: "#EEF7E8", fg: "#1E2A22", accent: "#108652", accent2: "#97DF67", muted: "#6B7F72" };
 
 function escHtml(s) {
@@ -28,6 +28,7 @@ function practiceHTML(lesson, settings, theme) {
 
   var wordsHtml = "";
   var linesHtml = "";
+  var hasVi = false;
   for (var i = 0; i < lines.length; i++) {
     var ws = lines[i].w || [];
     wordsHtml = "";
@@ -43,7 +44,10 @@ function practiceHTML(lesson, settings, theme) {
         wordsHtml += '<span class="w punct" data-line="' + i + '" data-wi="' + j + '"><span class="hz">' + escHtml(word) + "</span></span>";
       }
     }
-    linesHtml += '<div class="line" data-line="' + i + '"><div class="words">' + wordsHtml + '</div><div class="sbar"><div class="sfill"></div></div></div>';
+    // The Vietnamese meaning of the line (made on the Mac), under the words.
+    var vi = lines[i].vi ? String(lines[i].vi) : "";
+    if (vi) hasVi = true;
+    linesHtml += '<div class="line" data-line="' + i + '"><div class="words">' + wordsHtml + '</div>' + (vi ? '<div class="vi">' + escHtml(vi) + '</div>' : '') + '<div class="sbar"><div class="sfill"></div></div></div>';
   }
 
   var lessonJson = JSON.stringify(lesson).replace(/</g, "\\u003c");
@@ -86,6 +90,12 @@ rt{font-size:.68em;font-weight:500;line-height:1.2;color:${t.accent};padding-bot
 .wsp{white-space:pre}
 body.hide-pinyin rt{display:none}
 body.hide-hanzi .hz{visibility:hidden}
+/* Vietnamese under the line: at most 2 rows; the card is taller while it shows. */
+.vi{margin-top:4px;font-size:14px;line-height:1.3;color:${t.muted};display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.line.active .vi{color:${t.fg}}
+body.has-vi:not(.hide-vi) .line{height:156px}
+body.hide-vi .vi{display:none}
+body:not(.has-vi) #viBtn{display:none}
 .sbar{display:none;position:absolute;left:14px;right:14px;bottom:6px;height:4px;border-radius:99px;background:rgba(0,0,0,.08);overflow:hidden}
 .sbar.on{display:block}
 .sfill{height:100%;width:100%;background:${t.accent2};border-radius:99px}
@@ -119,7 +129,7 @@ button:active{opacity:.6}
 .chip.hz2{font-family:"PingFang SC",sans-serif;font-size:14px;min-width:36px;padding:0 8px}
 </style>
 </head>
-<body>
+<body${hasVi ? ' class="has-vi"' : ''}>
 <div id="top">
   <div id="head"><div id="title">${escHtml(lesson.title || "")}</div></div>
   <div id="playerWrap"><div class="ratio" id="ytBox"><div id="player"></div></div></div>
@@ -149,13 +159,14 @@ button:active{opacity:.6}
     <div class="chips">
       <button id="pinyinBtn" class="chip" type="button">pīnyīn</button>
       <button id="hanziBtn" class="chip hz2" type="button">汉字</button>
+      <button id="viBtn" class="chip" type="button">Việt</button>
     </div>
   </div>
 </div>
 <script>var LESSON=${lessonJson};var INIT_SETTINGS=${settingsJson};var START_LINE=${startLine};</script>
 <script>
 window.__actions=[];
-var settings={showPinyin:INIT_SETTINGS.showPinyin!==false,showHanzi:INIT_SETTINGS.showHanzi!==false,speed:Number(INIT_SETTINGS.speed)||1,shadow:!!INIT_SETTINGS.shadow,gap:(typeof INIT_SETTINGS.gap==="number"?INIT_SETTINGS.gap:1)};
+var settings={showPinyin:INIT_SETTINGS.showPinyin!==false,showHanzi:INIT_SETTINGS.showHanzi!==false,showVi:INIT_SETTINGS.showVi!==false,speed:Number(INIT_SETTINGS.speed)||1,shadow:!!INIT_SETTINGS.shadow,gap:(typeof INIT_SETTINGS.gap==="number"?INIT_SETTINGS.gap:1)};
 var lines=(LESSON&&LESSON.lines)||[];
 var cur=(typeof START_LINE==="number"&&START_LINE>=0&&START_LINE<lines.length)?START_LINE:0;
 var player=null,playerReady=false,playerState=-1;
@@ -233,12 +244,14 @@ function syncButtons(){
   var sb=$("shadowBtn");if(sb){if(settings.shadow)sb.classList.add("on");else sb.classList.remove("on")}
   var py=$("pinyinBtn");if(py){if(settings.showPinyin)py.classList.add("on");else py.classList.remove("on")}
   var hz=$("hanziBtn");if(hz){if(settings.showHanzi)hz.classList.add("on");else hz.classList.remove("on")}
+  var vb=$("viBtn");if(vb){if(settings.showVi)vb.classList.add("on");else vb.classList.remove("on")}
   var spds=document.querySelectorAll(".spd");
   for(var n=0;n<spds.length;n++){if(Number(spds[n].getAttribute("data-speed"))===Number(settings.speed))spds[n].classList.add("on");else spds[n].classList.remove("on")}
 }
 function applyToggles(){
   if(settings.showPinyin)document.body.classList.remove("hide-pinyin");else document.body.classList.add("hide-pinyin");
   if(settings.showHanzi)document.body.classList.remove("hide-hanzi");else document.body.classList.add("hide-hanzi");
+  if(settings.showVi)document.body.classList.remove("hide-vi");else document.body.classList.add("hide-vi");
   fitLines();syncButtons();
 }
 function playLine(i,m){
@@ -364,6 +377,10 @@ function initControls(){
   $("hanziBtn").addEventListener("click",function(){
     if(settings.showHanzi&&!settings.showPinyin)return;
     settings.showHanzi=!settings.showHanzi;send("set:showHanzi:"+String(settings.showHanzi));applyToggles();
+  });
+  $("viBtn").addEventListener("click",function(){
+    settings.showVi=!settings.showVi;send("set:showVi:"+String(settings.showVi));applyToggles();
+    setTimeout(function(){scrollToLine(cur,true)},60);
   });
   $("saveBtn").addEventListener("click",function(ev){ev.stopPropagation();if(cardWord)send("save:"+cardWord)});
   $("closeBtn").addEventListener("click",function(ev){ev.stopPropagation();$("card").classList.remove("show")});
@@ -513,6 +530,7 @@ function fitLines(){
   for(var n=0;n<ws.length;n++){
     var w=ws[n],box=w.parentNode,size=22;w.style.fontSize="";
     var room=box.clientHeight-22;
+    var vi=box.querySelector(".vi");if(vi&&vi.offsetHeight)room-=vi.offsetHeight+4;
     while(w.scrollHeight>room&&size>15){size-=1;w.style.fontSize=size+"px"}
   }
 }
