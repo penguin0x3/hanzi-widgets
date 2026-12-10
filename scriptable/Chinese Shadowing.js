@@ -1053,7 +1053,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 m";
+const VERSION = "2026-12-10 n";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -1478,7 +1478,7 @@ async function myVideos() {
         try { if (full && full.file && local.fileExists(local.joinPath(VIDEO_DIR, full.file))) local.remove(local.joinPath(VIDEO_DIR, full.file)); } catch (e) {}
         fm.remove(lessonPath(r.l.id));
       }
-      if (r.v) { removeInbox(r.v.name); if (r.v.sub) removeInbox(r.v.sub); removeInbox(r.v.name.replace(VIDEO_EXT, "") + ".vi.srt"); }
+      if (r.v) { removeInbox(r.v.name); if (r.v.sub) removeInbox(r.v.sub); removeInbox(r.v.name.replace(VIDEO_EXT, "") + ".vi.srt"); removeInbox(r.v.name.replace(VIDEO_EXT, "") + ".pinyin.tsv"); }
     }
   }
 }
@@ -1516,6 +1516,26 @@ async function addVietnamese(lesson, viPath) {
 }
 const viFile = video => fm.joinPath(INBOX, baseName(video).replace(VIDEO_EXT, "") + ".vi.srt");
 
+// Pinyin fixes from the Mac: "<video name>.pinyin.tsv" next to the video, one fix a row:
+// "line number <tab> word <tab> pinyin". The dictionary gives a word one reading; a check by an AI
+// model finds the lines where another reading is right (还 hái / huán). Returns true when the lesson changed.
+async function addPinyinFixes(lesson, fixPath) {
+  await fetchDown(fixPath);
+  let text = "";
+  try { if (fm.fileExists(fixPath)) text = fm.readString(fixPath) || ""; } catch (e) {}
+  if (!text || lesson.fixH === fileId(text)) return false; // none, or this file is already in the lesson
+  for (const row of text.replace(/\r/g, "").split("\n")) {
+    const c = row.split("\t").map(x => x.trim());
+    const line = lesson.lines[Number(c[0]) - 1];
+    if (!line || !c[1] || !c[2]) continue;
+    for (const w of line.w) if (w[0] === c[1]) w[1] = c[2];
+  }
+  lesson.fixH = fileId(text);
+  return true;
+}
+const fixFile = video => fm.joinPath(INBOX, baseName(video).replace(VIDEO_EXT, "") + ".pinyin.tsv");
+const lineText = l => l.s + " " + l.e + " " + l.w.map(w => w[0]).join("");
+
 // Make the lesson of a video in the iCloud folder (or open the one it has). Returns it, or null.
 async function videoLesson(video, sub, title) {
   const name = baseName(video);
@@ -1526,7 +1546,21 @@ async function videoLesson(video, sub, title) {
   if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) {
     let changed = false;
     if (title && old.title !== title) { old.title = title; changed = true; } // the name was changed on the Mac
+    // The subtitle file was changed on the Mac (a wrong character fixed): make the lines again.
+    // The line where you stopped is kept; pinyin you fixed by hand on changed files is not.
+    const now = await readAny(sub);
+    if (now && old.subH !== fileId(now)) {
+      const dict = await getDictMap();
+      const fresh = dict.size ? makeLesson({ id, title: old.title, source: "video", track: null, lines: normalizeLines(parseCaptions(now)).slice(0, 3000) }, dict, new Date()) : null;
+      if (fresh && fresh.lines.length && fresh.lines.map(lineText).join("\n") !== old.lines.map(lineText).join("\n")) {
+        old.lines = fresh.lines;
+        old.last = Math.min(old.last || 0, old.lines.length - 1);
+        delete old.viN; delete old.fixH;
+      }
+      if (fresh) { old.subH = fileId(now); changed = true; }
+    }
     if (await addVietnamese(old, viFile(video))) changed = true; // the Vietnamese came later, or was changed
+    if (await addPinyinFixes(old, fixFile(video))) changed = true;
     if (changed) saveLesson(old);
     return await withReadings(old);
   }
@@ -1548,7 +1582,9 @@ async function videoLesson(video, sub, title) {
   await warnNoDict();
   const lesson = makeLesson({ id, title: title || name.replace(VIDEO_EXT, ""), source: "video", track: null, lines }, await getDictMap(), new Date());
   lesson.file = file;
+  lesson.subH = fileId(text);
   await addVietnamese(lesson, viFile(video));
+  await addPinyinFixes(lesson, fixFile(video));
   saveLesson(lesson);
   return lesson;
 }
@@ -1656,19 +1692,10 @@ async function listLessons() {
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
-// Videos to start with, checked on 2026-12-10: each has Chinese captions made by people
-// (not auto captions) and plays in an embedded player. Easiest first.
+// YouTube videos picked by the owner, shown in the video list until opened (then they are lessons).
+// Each needs Chinese captions. One row has id (the 11 characters of the link), level ("HSK 2") and title.
+// Empty for now: the 10 videos Claude picked were removed on 2026-12-10.
 const STARTERS = [
-  { id: "CZl0QTGitGE", level: "HSK 1-2", title: "Love story in a cafe (Blabla Chinese, 6 min)" },
-  { id: "MYQrQvbR8Vk", level: "HSK 1-2", title: "我的一天 My daily routine (Chinese Daily Podcast, 9 min)" },
-  { id: "nxAfRmACtZs", level: "HSK 1-2", title: "Bedtime stories (Chinese Daily Podcast, 20 min)" },
-  { id: "dZrfCAdNAsM", level: "HSK 2", title: "The same China? (Blabla Chinese, 5 min)" },
-  { id: "_C0CqAQowjY", level: "HSK 2", title: "The story of 加油 (Chinese Daily Podcast, 13 min)" },
-  { id: "M1BnUYEYeOg", level: "HSK 2-3", title: "生活中文 Chinese for everyday life (Chinese Podcast Station, 13 min)" },
-  { id: "h3sWrwXxRbI", level: "HSK 2-3", title: "4 things I don't like (Xiaogua Chinese, 7 min)" },
-  { id: "9aMEnl2m0VY", level: "HSK 2-3", title: "Do I regret being a minimalist? (Xiaogua Chinese, 10 min)" },
-  { id: "o9ux0wOcu3U", level: "HSK 2-3", title: "Easy movie talk (Xiaogua Chinese, 14 min)" },
-  { id: "0WsXRQFkY4s", level: "HSK 3", title: "Stories about happiness (Chinese Daily Podcast, 17 min)" },
 ];
 
 // Lessons saved before the title fix are called "YouTube" (or their id): ask YouTube for the real title once.
@@ -1705,7 +1732,7 @@ async function youtubeMenu() {
   }
 }
 
-// One list: your YouTube lessons first (with the line you are on), then the starter
+// One list: your YouTube lessons first (with the line you are on), then the picked
 // videos you have not opened yet. "Delete a lesson" is last. null = Back.
 async function videoList() {
   const lessons = (await listLessons()).filter(l => l.source !== "video");
@@ -1714,7 +1741,7 @@ async function videoList() {
   const fresh = STARTERS.filter(v => !have.has(v.id));
   const a = new Alert();
   a.title = "Video list";
-  a.message = lessons.length ? "Your lessons first, then easy videos to start." : "Easy videos with Chinese captions. Easiest first.";
+  a.message = lessons.length ? (fresh.length ? "Your lessons first, then videos to start." : "Your lessons.") : (fresh.length ? "Videos with Chinese captions." : "No videos yet. Go back and use Paste YouTube link.");
   for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
   for (const v of fresh) a.addAction(v.level + "  " + v.title);
   if (lessons.length) a.addDestructiveAction("Delete a lesson");

@@ -71,7 +71,7 @@ Run **Chinese Shadowing**. The first screen has two buttons: **YouTube** and **M
 5. The first time, the video is copied to Scriptable's folder on the iPhone, so it plays offline and opens at the line where you stopped. **Delete a video** removes the lesson, that copy and the iCloud files (each video is about 10 to 15 MB). The one in OneDrive stays, and `make_srt.sh` does not send it again.
 
 **YouTube**
-1. **Video list** shows your YouTube lessons and 10 easy starter videos (HSK 1-3) with Chinese captions. **Paste link** opens any video with Chinese captions. Or, in the YouTube app: **Share** > **More** > **Run Script** > **Chinese Shadowing**.
+1. **Video list** shows your YouTube lessons. **Paste link** opens any video with Chinese captions. Or, in the YouTube app: **Share** > **More** > **Run Script** > **Chinese Shadowing**.
 2. Wait a few seconds. If an ad plays, the script asks you to open the page: skip or wait for the ad, tap **Done**, and it goes on.
 3. No Chinese captions? Chinese Shadowing offers to import an .srt or .vtt file for the video. You can also share the file to Chinese Shadowing.
 

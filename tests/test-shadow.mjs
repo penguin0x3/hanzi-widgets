@@ -201,7 +201,7 @@ const yt = o.alerts[1];
 check("YouTube has two buttons, Video list and Paste link", yt.title === "YouTube" && yt.actions.join("|") === "Video list|Paste YouTube link");
 o = await run({ dir, alerts: ["YouTube", "Video list", -1] });
 const vl = o.alerts[2];
-check("the video list: your lessons first, then starter videos, Delete last", vl.title === "Video list" && vl.actions[0].startsWith("my video") && vl.actions.some(a => a.startsWith("HSK 1-2  Love story")) && vl.actions[vl.actions.length - 1] === "Delete a lesson");
+check("the video list: your lessons, Delete last", vl.title === "Video list" && vl.actions[0].startsWith("my video") && vl.actions[vl.actions.length - 1] === "Delete a lesson");
 check("Back goes up one screen at a time", o.alerts.map(x => x.title).join("|") === "Chinese Shadowing|YouTube|Video list|YouTube|Chinese Shadowing");
 check("the library shows the version", /Version \d{4}-\d\d-\d\d/.test(lib.message));
 o = await run({ dir, alerts: ["YouTube", "Video list", a => a.actions.findIndex(x => x.startsWith("my video"))] });
@@ -262,16 +262,13 @@ fs.writeFileSync(path.join(dir, "hanzi-write", "theme.txt"), "coral");
 o = await run({ dir, alerts: ["YouTube", "Paste", [0, "https://youtu.be/" + ID]] });
 check("Write Colours Blue & Coral is used", o.html[0].includes("#3E5889") && o.html[0].includes("#EF6A45"));
 
-// ---------- starter videos ----------
+// ---------- picked videos (the list is empty until the owner sends one) ----------
 dir = newDir();
 fs.writeFileSync(path.join(dir, "dict.txt"), DICT);
-o = await run({ dir, alerts: ["YouTube", "Video list", "Blabla"], capture: [okCapture] });
-check("starter videos: all 10 in the video list, picking one opens it", o.alerts[2].title === "Video list" && o.alerts[2].actions.length === 10 && o.urls[0].endsWith("CZl0QTGitGE") && fs.existsSync(lessonFile(dir, "CZl0QTGitGE")) && o.html.length === 1);
 o = await run({ dir, alerts: ["YouTube", "Video list", -1] });
-check("a starter video you opened moves up to your lessons", o.alerts[2].actions[0].startsWith("测试视频") && o.alerts[2].actions.filter(a => a.includes("Love story")).length === 0);
-check("starter videos: Back opens nothing", o.html.length === 0);
-const starterIds = [...fs.readFileSync(path.join(ROOT, "shadow", "main.js"), "utf8").matchAll(/\{ id: "([A-Za-z0-9_-]{11})", level/g)].map(m => m[1]);
-check("starter videos: 10 different valid ids", starterIds.length === 10 && new Set(starterIds).size === 10);
+const starterIds = [...fs.readFileSync(path.join(ROOT, "shadow", "main.js"), "utf8").matchAll(/\{ id: "([^"]*)", level/g)].map(m => m[1]);
+check("picked videos: every id is valid and used once", starterIds.every(x => /^[A-Za-z0-9_-]{11}$/.test(x)) && new Set(starterIds).size === starterIds.length);
+check("the video list shows the picked videos, or says there are none", o.alerts[2].title === "Video list" && o.alerts[2].actions.length === starterIds.length && (starterIds.length > 0 || o.alerts[2].message.includes("Paste YouTube link")) && o.html.length === 0);
 
 // ---------- spaced characters and the video's own pinyin ----------
 dir = newDir();
@@ -340,6 +337,18 @@ fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
   r = await run({ dir, alerts: ["My videos", "talk one"], web: ["set:showVi:false"] });
   check("the Việt button is remembered", JSON.parse(fs.readFileSync(path.join(dir, "shadow", "settings.json"), "utf8")).showVi === false);
   r = await run({ dir, alerts: ["My videos", "talk one"], web: ["set:showVi:true"] });
+}
+{ // fixes from the Mac after a check: pinyin fixes, and a changed subtitle file
+  fs.writeFileSync(path.join(vids, "talk one.pinyin.tsv"), "2\t很\thén\n9\t好\tx\n");
+  let r = await run({ dir, alerts: ["My videos", "talk one"] });
+  let lf = readLesson(dir, vlesson.id);
+  check("pinyin fixes from the Mac go into the lesson, only on their line", lf.lines[1].w.find(w => w[0] === "很")[1] === "hén" && lf.lines[0].w.map(w => w[1]).join("") === readLesson(dir, vlesson.id).lines[0].w.map(w => w[1]).join("") && r.html[0].includes("hén"));
+  fs.writeFileSync(path.join(vids, "talk one.srt"), SRT.replace("我很好", "我很忙"));
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
+  lf = readLesson(dir, vlesson.id);
+  check("a changed subtitle file makes the lines again; the line, the Vietnamese and the fixes stay", lf.lines[1].w.map(w => w[0]).join("") === "我很忙" && lf.last === 1 && lf.lines[1].vi === "Tôi rất khỏe" && lf.lines[1].w.find(w => w[0] === "很")[1] === "hén");
+  fs.writeFileSync(path.join(vids, "talk one.srt"), SRT); fs.rmSync(path.join(vids, "talk one.pinyin.tsv"));
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
 }
 { // videos.tsv from the Mac names the rows: day/month, length, short title
   fs.writeFileSync(path.join(vids, "videos.tsv"), "talk one.MP4\t10/12\t103\tBroken Hat\ntalk two.mp4\t9/12\t65\t\n");

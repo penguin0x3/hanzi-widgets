@@ -84,12 +84,14 @@ if [ -d "$SCRIPTABLE" ]; then
     echo "$name" >> "$SENT"
     echo "sent to iPhone: $name"
   done
-  # Vietnamese made after the video was sent: send it too, if the video is still in iCloud.
-  for t in "$DIR"/*.vi.srt; do
-    tb="$(basename "${t%.vi.srt}")"
-    there=""; for x in "$SCRIPTABLE/Chinese Shadowing/$tb".[mM]*; do there=1; done
-    [ -n "$there" ] || continue
-    cmp -s "$t" "$SCRIPTABLE/Chinese Shadowing/$tb.vi.srt" || { cp "$t" "$SCRIPTABLE/Chinese Shadowing/"; echo "sent Vietnamese: $tb"; }
+  # Files made or changed after the video was sent (subtitles fixed, Vietnamese, pinyin fixes):
+  # send them too, if the video is still in iCloud.
+  for x in "$SCRIPTABLE/Chinese Shadowing"/*.[mM]*; do
+    tb="$(basename "${x%.*}")"
+    for t in "$DIR/$tb.srt" "$DIR/$tb.vi.srt" "$DIR/$tb.pinyin.tsv"; do
+      [ -f "$t" ] || continue
+      cmp -s "$t" "$SCRIPTABLE/Chinese Shadowing/$(basename "$t")" || { cp "$t" "$SCRIPTABLE/Chinese Shadowing/"; echo "sent: $(basename "$t")"; }
+    done
   done
 else
   echo "iCloud Drive > Scriptable is not on this Mac: videos not sent to the iPhone"
