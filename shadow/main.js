@@ -14,7 +14,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 u";
+const VERSION = "2026-12-10 v";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -142,117 +142,6 @@ function readingOptions(dict, word, now) {
   return out.filter(o => o.pinyin !== now).concat(out.filter(o => o.pinyin === now));
 }
 
-// ---------- captions from YouTube ----------
-// YouTube only gives captions to a real browser now, so the video page is opened in a
-// WebView. The page's own player is asked to turn on Chinese captions, and the answer
-// to that request is kept. Nothing is downloaded but the caption text.
-function captureJS(pickSrc) {
-  return `
-(function () {
-  ${pickSrc}
-  const done = o => completion(JSON.stringify(o));
-  window.__cap = window.__cap || [];
-  const keep = (url, text) => { if (/timedtext/.test(url) && text && text.length > 20) window.__cap.push({ url: String(url), text: text }); };
-  if (!window.__hooked) {
-    window.__hooked = true;
-    const of = window.fetch;
-    window.fetch = function (input) {
-      const url = typeof input === "string" ? input : (input && input.url) || "";
-      return of.apply(this, arguments).then(r => { if (/timedtext/.test(url)) r.clone().text().then(t => keep(url, t)); return r; });
-    };
-    const oo = XMLHttpRequest.prototype.open;
-    XMLHttpRequest.prototype.open = function (m, url) { this.__url = url; return oo.apply(this, arguments); };
-    const os = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.send = function () {
-      this.addEventListener("load", () => {
-        try {
-          const r = this.response;
-          keep(this.__url || this.responseURL, typeof r === "string" ? r : r instanceof ArrayBuffer ? new TextDecoder().decode(r) : r ? JSON.stringify(r) : "");
-        } catch (e) {}
-      });
-      return os.apply(this, arguments);
-    };
-  }
-  const t0 = Date.now();
-  let track = null, tracks = [];
-  // On the mobile page document.title is just "YouTube": ask the player for the video's title first.
-  const title = () => {
-    let t = "";
-    try { const p = document.getElementById("movie_player"); t = (p && p.getVideoData && p.getVideoData().title) || ""; } catch (e) {}
-    if (!t) t = (document.title || "").replace(/\\s*-\\s*YouTube\\s*$/, "").trim();
-    return t === "YouTube" ? "" : t;
-  };
-  const tick = setInterval(() => {
-    const p = document.getElementById("movie_player");
-    const ad = !!document.querySelector(".ad-showing");
-    if (p && p.getOption) {
-      try { p.mute(); if (p.getPlayerState && p.getPlayerState() !== 1) p.playVideo(); } catch (e) {}
-      try { p.loadModule("captions"); tracks = p.getOption("captions", "tracklist") || []; } catch (e) {}
-      if (!track && tracks.length) {
-        track = pickTrack(tracks);
-        // Off, then on: if the player already showed these captions, this makes it ask again.
-        if (track) { try { p.setOption("captions", "track", {}); p.setOption("captions", "track", track); } catch (e) {} }
-      }
-    }
-    const got = track && window.__cap.find(c => { try { const u = new URL(c.url, location.href); return u.searchParams.get("lang") === track.languageCode && !u.searchParams.get("tlang"); } catch (e) { return false; } });
-    const noZh = tracks.length && !track && Date.now() - t0 > 4000;
-    if (got || noZh || Date.now() - t0 > ${"${WAIT}"}) {
-      clearInterval(tick);
-      try { p && p.pauseVideo(); } catch (e) {}
-      done({ ok: !!got, text: got ? got.text : "", title: title(), ad: ad, tracks: tracks.length,
-             track: track ? track.languageCode + (track.kind === "asr" ? " (auto)" : "") : null, player: !!(p && p.getOption) });
-    }
-  }, 500);
-})();`;
-}
-
-// Two pages are tried: the mobile page (what Safari on the iPhone gets) and the desktop page.
-// If an ad blocks the captions, the user can open the page, skip the ad and come back.
-const CAPTION_PAGES = ["https://m.youtube.com/watch?v=", "https://www.youtube.com/watch?app=desktop&v="];
-async function captureCaptions(id) {
-  const js = wait => captureJS(preferredTrack.toString() + "\n" + pickTrack.toString()).replace("${WAIT}", String(wait));
-  let r = null;
-  for (const page of CAPTION_PAGES) {
-    const wv = new WebView();
-    try {
-      await wv.loadURL(page + id);
-      r = JSON.parse(await wv.evaluateJavaScript(js(25000), true));
-    } catch (e) { r = { ok: false, player: false, tracks: 0, track: null }; continue; }
-    if (!r.ok && r.ad) {
-      const a = new Alert();
-      a.title = "An ad is playing";
-      a.message = "Captions load after the ad. Tap Open, skip or wait for the ad, then tap Done (top left).";
-      a.addAction("Open");
-      a.addCancelAction("Cancel");
-      if ((await a.present()) !== 0) return r;
-      await wv.present(false);
-      try { r = JSON.parse(await wv.evaluateJavaScript(js(15000), true)); } catch (e) { continue; }
-    }
-    // Stop when it worked, or when the video clearly has no Chinese captions.
-    if (r.ok || (r.player && r.tracks && !r.track)) return r;
-  }
-  return r;
-}
-
-function whyNoCaptions(r) {
-  if (!r.player) return "The video page did not load. Check the internet and the link.";
-  if (r.track) return "The video has Chinese captions (" + r.track + "), but YouTube did not send them to Scriptable.";
-  if (r.tracks) return "This video has captions, but none in Chinese.";
-  return "This video has no captions.";
-}
-
-async function lessonFromYouTube(id) {
-  const r = await captureCaptions(id);
-  if (!r.ok) return { why: whyNoCaptions(r) };
-  const dict = await getDictMap();
-  const lines = normalizeLines(parseCaptions(r.text)).slice(0, 3000);
-  if (!lines.length) return { why: "The captions were empty." };
-  await warnNoDict();
-  return { lesson: makeLesson({ id, title: r.title || id, source: "youtube", track: r.track, lines }, dict, new Date()) };
-}
-
-// A lesson made without the dictionary (offline the first time) has Chinese words with no pinyin.
-// When the dictionary is there later, split those lines again and save.
 async function withReadings(lesson) {
   if (!lesson) return lesson;
   // Lessons from before version 2 kept spaces between characters and the video's own pinyin:
@@ -287,44 +176,6 @@ async function withReadings(lesson) {
 async function warnNoDict() {
   if ((await getDictMap()).size) return;
   await info("No pinyin yet", "The dictionary could not be downloaded, so this lesson has no pinyin. Open it again when online: the pinyin is added then.");
-}
-
-// ---------- .srt / .vtt import ----------
-async function askLink(message) {
-  const a = new Alert();
-  a.title = "YouTube link";
-  a.message = message;
-  a.addTextField("https://youtu.be/...", Pasteboard.paste() || "");
-  a.addAction("OK");
-  a.addCancelAction("Cancel");
-  if ((await a.present()) < 0) return null;
-  return videoId(a.textFieldValue(0));
-}
-async function importSubtitles(path, id) {
-  let text = null;
-  if (!path) {
-    try { path = await DocumentPicker.openFile(); } catch (e) { return null; } // cancelled
-    if (Array.isArray(path)) path = path[0];
-    if (!path) return null;
-  }
-  path = String(path);
-  try {
-    const lf = FileManager.local();
-    const f = lf.fileExists(path) ? lf : fm;
-    // fileSize is in KB.
-    if (f.fileExists(path) && f.fileSize(path) > 3000) { await info("File too big", "Subtitle files are much smaller than 3 MB. Pick an .srt or .vtt file."); return null; }
-    text = f === lf ? lf.readString(path) : await readText(path, true);
-  } catch (e) { text = null; }
-  if (!text) { await info("Could not read the file", "Pick an .srt or .vtt file."); return null; }
-  const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
-  if (!lines.length) { await info("No lines found", "The file is not an .srt or .vtt subtitle file."); return null; }
-  id = id || await askLink("Which video is this subtitle file for? Paste its link.");
-  if (!id) return null;
-  const title = String(path).split("/").pop().replace(/\.(srt|vtt|txt)$/i, "");
-  await warnNoDict();
-  const lesson = makeLesson({ id, title, source: "file", track: null, lines }, await getDictMap(), new Date());
-  saveLesson(lesson);
-  return lesson;
 }
 
 // ---------- my videos (your own video files, for example Red Note videos) ----------
@@ -452,7 +303,7 @@ async function myVideos() {
     for (const l of lessons) if (!rows.some(r => r.l === l)) rows.push({ v: null, l, name: l.title, meta: "", title: l.title });
     const list = rows.map(r => ({ title: r.name, subtitle: (r.meta ? r.meta + " · " : "") + (r.l ? (r.l.last + 1) + "/" + r.l.n : r.v.sub ? "new" : "no subtitles yet") }));
     if (rows.length) list.push({ title: "Delete a video", red: true });
-    const i = await pickRow("My videos", rows.length ? "Tap a video." : "No videos yet. On the Mac, run tools/make_srt.sh: it puts your videos and their subtitles in iCloud Drive > Scriptable > Chinese Shadowing.", list);
+    const i = await pickRow("My videos", rows.length ? "Tap a video.  Version " + VERSION : "No videos yet. On the Mac, run tools/make_srt.sh: it puts your videos and their subtitles in iCloud Drive > Scriptable > Chinese Shadowing.  Version " + VERSION, list);
     if (i < 0) return null;
     if (i < rows.length) {
       const r = rows[i];
@@ -702,106 +553,18 @@ async function listLessons() {
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
-// YouTube videos picked by the owner, shown in the video list until opened (then they are lessons).
-// Each needs Chinese captions. One row has id (the 11 characters of the link), level ("HSK 2") and title.
-// The 10 videos Claude picked were removed on 2026-12-10; these are the owner's picks.
-const STARTERS = [
-  { id: "ttkd0t5qTD4", level: "Podcast", title: "Yao Shunyu: training models at Anthropic & Gemini (Zhang Xiaojun)" },
-  { id: "iDaxRNIddME", level: "Podcast", title: "Lindon Gao / Dyna: the fog of robotics (Zhang Xiaojun)" },
-];
-
-// Lessons saved before the title fix are called "YouTube" (or their id): ask YouTube for the real title once.
-async function fixTitle(l) {
-  if (l.source !== "youtube" || (l.title && l.title !== "YouTube" && l.title !== l.id)) return;
-  try {
-    const r = new Request("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + l.id));
-    r.timeoutInterval = 10;
-    const t = (await r.loadJSON()).title;
-    if (!t) return;
-    const full = await loadLesson(l.id);
-    if (full) { full.title = t; saveLesson(full); }
-    l.title = t;
-  } catch (e) {}
-}
-
-// YouTube: two buttons, the video list and Paste link. null = Back.
-async function youtubeMenu() {
-  for (;;) {
-    const a = new Alert();
-    a.title = "YouTube";
-    a.addAction("Video list");
-    a.addAction("Paste YouTube link");
-    a.addCancelAction("Back");
-    const i = await a.presentSheet();
-    if (i < 0) return null;
-    if (i === 1) {
-      const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
-      if (id) return await openVideo(id);
-      continue;
-    }
-    const lesson = await videoList();
-    if (lesson) return lesson;
-  }
-}
-
-// One list: your YouTube lessons first (with the line you are on), then the picked
-// videos you have not opened yet. "Delete a lesson" is last. null = Back.
-async function videoList() {
-  const lessons = (await listLessons()).filter(l => l.source !== "video");
-  for (const l of lessons) await fixTitle(l);
-  const have = new Set(lessons.map(l => l.id));
-  const fresh = STARTERS.filter(v => !have.has(v.id));
-  const list = lessons.map(l => ({ title: l.title, subtitle: (l.last + 1) + "/" + l.n }))
-    .concat(fresh.map(v => ({ title: v.title, subtitle: v.level })));
-  if (lessons.length) list.push({ title: "Delete a lesson", red: true });
-  const i = await pickRow("Video list", lessons.length ? (fresh.length ? "Your lessons first, then videos to start." : "Your lessons.") : (fresh.length ? "Videos with Chinese captions." : "No videos yet. Go back and use Paste YouTube link."), list);
-  if (i < 0) return null;
-  if (i < lessons.length) return await withReadings(await loadLesson(lessons[i].id));
-  if (i < lessons.length + fresh.length) return await openVideo(fresh[i - lessons.length].id);
-  const k = await pickRow("Delete which lesson?", "", lessons.map(l => ({ title: l.title, red: true })));
-  if (k >= 0) fm.remove(lessonPath(lessons[k].id));
-  return null;
-}
-
-// The first screen: two buttons. Back in a list comes here again; Close ends.
+// The first screen is My videos. YouTube inside the app was slow to start and waited after every
+// jump, so it was removed on 2026-12-10: a YouTube video is saved on the Mac first (GUIDE.md).
 async function library() {
-  for (;;) {
-    const a = new Alert();
-    a.title = "Chinese Shadowing";
-    a.message = "Version " + VERSION;
-    a.addAction("YouTube");
-    a.addAction("My videos");
-    a.addCancelAction("Close");
-    const i = await a.presentSheet();
-    if (i < 0) return null;
-    const lesson = i === 0 ? await youtubeMenu() : await myVideos();
-    if (lesson) return lesson;
-  }
-}
-
-async function openVideo(id) {
-  const old = await loadLesson(id);
-  if (old) return await withReadings(old);
-  const r = await lessonFromYouTube(id);
-  if (r.lesson) { saveLesson(r.lesson); return r.lesson; }
-  const a = new Alert();
-  a.title = "No Chinese captions";
-  a.message = r.why + " You can import an .srt or .vtt file for this video instead.";
-  a.addAction("Import .srt / .vtt file");
-  a.addCancelAction("Cancel");
-  if ((await a.present()) === 0) return await importSubtitles(null, id);
-  return null;
+  return await myVideos();
 }
 
 // ---------- run ----------
 const settings = Object.assign({}, SHADOW_DEFAULTS, await readJSON(SETTINGS_FILE, {}));
 const themeName = ((await readText(THEME_FILE)) || "green").trim();
 const theme = THEMES[themeName] || THEMES.green;
-const sharedFile = (args.fileURLs || []).find(f => /\.(srt|vtt)$/i.test(f));
-const sharedText = [...(args.urls || []), ...(args.plainTexts || [])].join(" ");
-let lesson = null;
-if (sharedFile) lesson = await importSubtitles(sharedFile, null);
-else if (videoId(sharedText)) lesson = await openVideo(videoId(sharedText));
-else lesson = await library();
+const shared = (args.fileURLs || []).length + (args.urls || []).length + (args.plainTexts || []).length;
+if (shared) await info("Use My videos", "The app does not play YouTube links any more: they were slow. Save the video on the Mac and put it in My videos (see the guide: \"A long video as files\"). Your videos are listed next.");
+const lesson = await library();
 if (lesson) await practice(lesson, settings, theme);
 Script.complete();

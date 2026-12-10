@@ -14,10 +14,10 @@ const out = `// Variables used by Scriptable.
 // These must be at the very top of the file. Do not edit.
 // icon-color: teal; icon-glyph: microphone;
 
-// Chinese Shadowing: shadow Chinese with YouTube. Share a video (with Chinese captions) to
-// Scriptable > Chinese Shadowing: every line gets pinyin above each word, and the page plays
-// line by line, with a pause after each line to say it yourself.
-// Run it with no link for your lessons. Built by tools/build_shadow.mjs from shadow/: do not edit here.
+// Chinese Shadowing: shadow Chinese with your own video files (My videos). Every line gets pinyin
+// above each word, and the page plays line by line, with a pause after each line to say it
+// yourself. The Mac puts the videos and their subtitles in iCloud Drive > Scriptable > Chinese
+// Shadowing (tools/make_srt.sh, tools/long_video.sh, tools/yt_get.sh). Built by tools/build_shadow.mjs from shadow/: do not edit here.
 
 ${part("lesson.js")}
 ${part("page.js")}
