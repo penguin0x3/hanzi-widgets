@@ -48,6 +48,8 @@ for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
     fi
     continue
   fi
+  # Parts of a long YouTube video (tools/yt_get.sh) are listed in ".vi-skip": no AI call for them.
+  if [ -f "$DIR/.vi-skip" ] && grep -qxF "$name" "$DIR/.vi-skip"; then continue; fi
   command -v ask-agent >/dev/null 2>&1 || { echo "no ask-agent: no Vietnamese for $name"; continue; }
   ask="$(python3 "$HERE/subs/translate.py" prompt "$base.srt")"
   IFS='|' read -ra routes <<< "$AI"

@@ -14,7 +14,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 t";
+const VERSION = "2026-12-10 u";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -404,7 +404,10 @@ function inboxVideos() {
   // A file that is still in the cloud can show as ".name.mp4.icloud".
   names = names.map(n => { const m = String(n).match(/^\.(.+)\.icloud$/); return m ? m[1] : String(n); });
   const subs = names.filter(n => SUB_EXT.test(n));
-  return names.filter(n => VIDEO_EXT.test(n)).sort().reverse().map(name => {
+  // Newest name first; the parts of one long video ("...-p01.mp4", "...-p02.mp4") in their order.
+  const key = n => { const m = n.match(/^(.*)-p(\d+)\.[^.]+$/); return m ? [m[1], Number(m[2])] : [n, 0]; };
+  const order = (a, b) => { const x = key(a), y = key(b); return x[0] === y[0] ? x[1] - y[1] : (x[0] < y[0] ? 1 : -1); };
+  return names.filter(n => VIDEO_EXT.test(n)).sort(order).map(name => {
     const base = name.replace(VIDEO_EXT, "").toLowerCase();
     return { name, id: fileId(name), sub: subs.find(x => x.replace(SUB_EXT, "").toLowerCase() === base) || null };
   });

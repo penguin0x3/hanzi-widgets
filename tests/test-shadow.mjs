@@ -386,6 +386,13 @@ fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
   check("deleting one of two videos with the same name keeps the shared subtitle files", fs.readdirSync(vids).filter(f => f.startsWith("talk one.")).sort().join("|").toLowerCase() !== "" && fs.existsSync(path.join(vids, "talk one.srt")) && fs.existsSync(path.join(vids, "talk one.vi.srt")) && fs.readdirSync(vids).filter(f => /^talk one\.(mp4|mov)$/i.test(f)).length === 1);
   check("the video that is left still has its lesson and its line", fs.existsSync(path.join(vids, "talk one.MP4")) && readLesson(dir, vlesson.id).last === 1);
 }
+{ // the parts of one long video are listed in their order, under newer names first
+  for (const n of ["20261201_yt-abc-p02.mp4", "20261201_yt-abc-p10.mp4", "20261201_yt-abc-p01.mp4"]) fs.writeFileSync(path.join(vids, n), "v");
+  const r = await run({ dir, alerts: ["My videos", -1] });
+  const at = n => r.alerts[1].actions.findIndex(x => x.startsWith(n));
+  check("parts of a long video are listed in order", at("20261201_yt-abc-p01") >= 0 && at("20261201_yt-abc-p01") < at("20261201_yt-abc-p02") && at("20261201_yt-abc-p02") < at("20261201_yt-abc-p10"));
+  for (const n of ["20261201_yt-abc-p02.mp4", "20261201_yt-abc-p10.mp4", "20261201_yt-abc-p01.mp4"]) fs.rmSync(path.join(vids, n));
+}
 { // videos.tsv from the Mac names the rows: day/month, length, short title
   fs.writeFileSync(path.join(vids, "videos.tsv"), "talk one.MP4\t10/12\t103\tBroken Hat\ntalk two.mp4\t9/12\t65\t\n");
   let r = await run({ dir, alerts: ["My videos", -1] });
