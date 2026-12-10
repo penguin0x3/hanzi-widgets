@@ -42,6 +42,9 @@ async function run(file, opts) {
     constructor(url) { this.url = url; }
     async loadString() {
       out.requests++;
+      (out.urls = out.urls || []).push(this.url);
+      if (this.url.startsWith("https://api.github.com/") && !opts.noSha) { this.response = { statusCode: 200 }; return "0123456789abcdef0123456789abcdef01234567"; }
+      this.url = this.url.replace(/\/hanzi-widgets\/[0-9a-f]{40}\//, "/hanzi-widgets/main/"); // a link with a commit id reads the same files
       if (opts.offline) throw new Error("offline");
       if (this.url.startsWith("https://cdn.jsdelivr.net/")) { // fake Hanzi Writer library and stroke data
         this.response = { statusCode: 200 };
@@ -103,6 +106,7 @@ for (const lv of ["hsk1-2", "hsk3", "hsk4", "hsk5"]) {
 // ---------- Install ----------
 let dir = newDir();
 let o = await run("Install.js", { dir, alerts: [0, 0] });
+check("Install asks for the newest commit and downloads by its id", o.urls.some(u => u.includes("api.github.com")) && o.urls.some(u => u.includes("/hanzi-widgets/0123456789abcdef0123456789abcdef01234567/scriptable/")));
 check("Install downloads the scripts and the HSK1-2 list",
   ["Hourly Words.js", "Radicals.js", "Add Word.js", "Write.js", "Write 2.js", "Write Saved.js", "Write Colours.js", "radicals.txt", "hsk1-2.json"].every(f => fs.existsSync(path.join(dir, f))));
 check("Install reports success", o.alerts[1].title === "Installed");

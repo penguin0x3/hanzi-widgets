@@ -9,6 +9,19 @@
 // by themselves. Install also updates itself.
 
 const REPO = "https://raw.githubusercontent.com/penguin0x3/hanzi-widgets/main/";
+// GitHub keeps a copy of "main" files for a few minutes after a change. A link with the
+// newest commit id is never old, so Install asks for that id first; if it cannot, it uses main.
+async function newestBase() {
+  try {
+    const r = new Request("https://api.github.com/repos/penguin0x3/hanzi-widgets/commits/main");
+    r.headers = { Accept: "application/vnd.github.sha" };
+    r.timeoutInterval = 15;
+    const sha = (await r.loadString()).trim();
+    if (r.response.statusCode === 200 && /^[0-9a-f]{40}$/.test(sha)) return REPO.replace("/main/", "/" + sha + "/");
+  } catch (e) {}
+  return REPO;
+}
+const BASE = await newestBase();
 const FALLBACK = ["Hourly Words.js", "Radicals.js", "Add Word.js", "Write.js", "Write 2.js", "Write Saved.js", "Write Colours.js", "radicals.txt", "Install.js"];
 const fm = FileManager.iCloud();
 const dir = fm.documentsDirectory();
@@ -17,7 +30,7 @@ const dir = fm.documentsDirectory();
 async function fileList() {
   try {
     // "?t=" asks GitHub for the newest copy, not one it kept for a few minutes.
-    const r = new Request(REPO + "scriptable/files.txt?t=" + Date.now());
+    const r = new Request(BASE + "scriptable/files.txt?t=" + Date.now());
     r.timeoutInterval = 15;
     const t = await r.loadString();
     if (r.response.statusCode !== 200 || !t) return FALLBACK;
@@ -38,7 +51,7 @@ if (await ok.present() !== -1) {
   const done = [], failed = [];
   for (const f of FILES) {
     try {
-      const r = new Request(REPO + "scriptable/" + encodeURIComponent(f) + "?t=" + Date.now());
+      const r = new Request(BASE + "scriptable/" + encodeURIComponent(f) + "?t=" + Date.now());
       r.timeoutInterval = 30;
       const text = await r.loadString();
       if (r.response.statusCode !== 200 || !text) throw new Error("HTTP " + r.response.statusCode);
@@ -49,7 +62,7 @@ if (await ok.present() !== -1) {
   }
   // Get the first word list now, so the widget works right away
   try {
-    const r = new Request(REPO + "data/hsk1-2.json");
+    const r = new Request(BASE + "data/hsk1-2.json");
     const t = await r.loadString();
     if (JSON.parse(t).words.length) fm.writeString(fm.joinPath(dir, "hsk1-2.json"), t);
   } catch (e) { failed.push("hsk1-2.json"); }
