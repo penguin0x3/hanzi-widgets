@@ -1026,7 +1026,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: f
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 d";
+const VERSION = "2026-12-10 e";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
