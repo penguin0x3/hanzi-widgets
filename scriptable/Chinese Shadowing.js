@@ -530,29 +530,29 @@ function practiceHTML(lesson, settings, theme) {
 html,body{margin:0;padding:0}
 body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","PingFang SC",BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
 /* Top: room for the phone's status bar and Scriptable's close / share buttons, with the title between them. */
-#top{position:sticky;top:0;z-index:30;background:#111;box-shadow:0 6px 18px rgba(0,0,0,.18)}
-#title{padding:calc(env(safe-area-inset-top) + 6px) 64px 10px;min-height:calc(env(safe-area-inset-top) + 58px);display:flex;align-items:flex-end;justify-content:center;text-align:center;color:#fff;font-size:14px;font-weight:600;line-height:1.3;letter-spacing:.1px}
-#title span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.92}
-#playerWrap .ratio{width:100%;aspect-ratio:16/9;background:#000}
+/* The video always takes the top 30% of the screen (below the status bar) and never changes size. */
+#top{position:fixed;top:0;left:0;right:0;z-index:30;height:calc(env(safe-area-inset-top) + 30vh);padding-top:env(safe-area-inset-top);background:#000}
+#playerWrap,#playerWrap .ratio{width:100%;height:100%;background:#000}
 #playerWrap iframe{width:100%;height:100%;display:block;border:0}
-#banner{display:none;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
+#title{font-size:13px;font-weight:600;line-height:1.3;color:${t.muted};padding:0 4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#banner{display:none;position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 30vh);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
-#lines{padding:14px 14px 200px}
-.line{position:relative;border-radius:18px;padding:14px 16px 16px;margin:0 0 10px;background:rgba(255,255,255,.55);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .2s,box-shadow .2s,opacity .2s;opacity:.62}
-.line.active{opacity:1;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.08),inset 4px 0 0 ${t.accent}}
-.words{line-height:2.15;word-break:break-word}
-.w{display:inline-block;margin:0 3px 0 0;padding:1px 2px;border-radius:8px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;vertical-align:bottom}
+#lines{padding:calc(env(safe-area-inset-top) + 30vh + 12px) 12px 190px}
+.line{position:relative;height:124px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;border-radius:14px;padding:10px 14px 12px;margin:0 0 8px;background:rgba(255,255,255,.6);border:2px solid transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;scroll-margin-top:calc(env(safe-area-inset-top) + 30vh + 12px)}
+.line.active{background:#fff;border-color:${t.accent}}
+.words{font-size:22px;line-height:1.5;word-break:break-word}
+.w{display:inline-block;margin:0 2px 2px 0;padding:0 1px;border-radius:6px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;vertical-align:bottom}
 .w:active{background:rgba(0,0,0,.07)}
 ruby{ruby-align:center;ruby-position:over}
-.hz{font-family:"PingFang SC","Hiragino Sans GB",sans-serif;font-size:27px;font-weight:500;line-height:1.2;letter-spacing:1px}
-rt{font-size:16px;font-weight:500;line-height:1.25;color:${t.accent};padding-bottom:2px;letter-spacing:0}
+.hz{font-family:"PingFang SC","Hiragino Sans GB",sans-serif;font-size:1em;font-weight:500;line-height:1.25}
+rt{font-size:.68em;font-weight:500;line-height:1.2;color:${t.accent};padding-bottom:1px}
 .line:not(.active) rt{color:${t.muted}}
 .punct{margin-right:0}
-.punct .hz{font-size:27px}
+.punct .hz{font-size:1em}
 .wsp{white-space:pre}
 body.hide-pinyin rt{display:none}
 body.hide-hanzi .hz{visibility:hidden}
-.sbar{display:none;height:4px;border-radius:99px;background:rgba(0,0,0,.08);overflow:hidden;margin-top:12px}
+.sbar{display:none;position:absolute;left:14px;right:14px;bottom:6px;height:4px;border-radius:99px;background:rgba(0,0,0,.08);overflow:hidden}
 .sbar.on{display:block}
 .sfill{height:100%;width:100%;background:${t.accent2};border-radius:99px}
 #card{display:none;position:fixed;left:12px;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));z-index:50;background:#fff;color:${t.fg};border-radius:22px;padding:16px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.22)}
@@ -587,11 +587,10 @@ button:active{opacity:.6}
 </head>
 <body>
 <div id="top">
-  <div id="title"><span>${escHtml(lesson.title || "")}</span></div>
   <div id="playerWrap"><div class="ratio" id="ytBox"><div id="player"></div></div></div>
 </div>
 <div id="banner" role="alert"></div>
-<div id="lines">${linesHtml}</div>
+<div id="lines"><div id="title">${escHtml(lesson.title || "")}</div>${linesHtml}</div>
 <div id="card">
   <div id="cardWord"></div>
   <div id="cardEntries"></div>
@@ -650,7 +649,7 @@ function sendPos(i){
 function scrollToLine(i,instant){
   var el=lineEl(i);if(!el)return;
   suppressScrollUntil=Date.now()+800;
-  try{el.scrollIntoView({behavior:instant?"auto":"smooth",block:"center"})}catch(e){el.scrollIntoView()}
+  try{el.scrollIntoView({behavior:instant?"auto":"smooth",block:"start"})}catch(e){el.scrollIntoView()}
 }
 function setCurrent(i,opts){
   opts=opts||{};
@@ -705,7 +704,7 @@ function syncButtons(){
 function applyToggles(){
   if(settings.showPinyin)document.body.classList.remove("hide-pinyin");else document.body.classList.add("hide-pinyin");
   if(settings.showHanzi)document.body.classList.remove("hide-hanzi");else document.body.classList.add("hide-hanzi");
-  syncButtons();
+  fitLines();syncButtons();
 }
 function playLine(i,m){
   if(!lines.length)return;
@@ -940,6 +939,15 @@ setTimeout(noVideo,12000);
 (function loadYT(){
   var tag=document.createElement("script");tag.onerror=noVideo;tag.src="https://www.youtube.com/iframe_api";var first=document.getElementsByTagName("script")[0];if(first&&first.parentNode)first.parentNode.insertBefore(tag,first);else document.head.appendChild(tag);
 })();
+// Every card has the same height. A long line gets smaller text (down to 15 px) so it still fits.
+function fitLines(){
+  var ws=document.querySelectorAll(".line .words");
+  for(var n=0;n<ws.length;n++){
+    var w=ws[n],box=w.parentNode,size=22;w.style.fontSize="";
+    var room=box.clientHeight-22;
+    while(w.scrollHeight>room&&size>15){size-=1;w.style.fontSize=size+"px"}
+  }
+}
 applyToggles();initControls();initLines();setCurrent(cur,{instant:true});
 setTimeout(function(){scrollToLine(cur,true)},60);
 syncButtons();
