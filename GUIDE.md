@@ -71,11 +71,11 @@ Run **Chinese Shadowing**. It opens on **My videos**, the list of your videos. (
 5. The first time, the video is copied to Scriptable's folder on the iPhone, so it plays offline and opens at the line where you stopped. **Delete a video** removes the lesson, that copy and the iCloud files (each video is about 10 to 15 MB). The one in OneDrive stays, and `make_srt.sh` does not send it again.
 
 **Practice**
-- The video is on top, the lines are below with pinyin. The line being spoken moves up right under the video. Tap a line to jump there: while the video plays it goes on from that line; when it is stopped it plays just that line. **Repeat** plays it again; hold **Repeat** to loop it.
+- The video is on top, the lines are below with pinyin. The line being spoken moves up right under the video. Tap a line (anywhere on it, also on its words) to jump there: while the video plays it goes on from that line; when it is stopped it plays just that line. **Repeat** plays it again; hold **Repeat** to loop it.
 - To move in the video, as in YouTube: double-tap the left or right side of the video to go back or forward 10 seconds (tap again on that side for 10 more). One tap shows back 10 / play / forward 10 in the middle; they hide after 3 seconds. You can also drag the bar at the bottom of the video, tap a line, or use **Prev** / **Next**. A playing video plays on from there; a stopped one stays stopped and shows the new picture. The time shows in its lower left corner.
 - Turn on **Shadow**: after each line the video waits (the line length plus 1 second) so you can say it, then plays the next line.
 - **0.5× / 0.75× / 1×** change the speed. **pīnyīn** and **汉字** hide a row.
-- Tap a word for its meaning, **Listen** and **Save** (it goes to your words, like Add Word). Hold a word to change its pinyin.
+- In the line being played, tap a word for its meaning, **Listen** and **Save** (it goes to your words, like Add Word). Hold a word to change its pinyin.
 - A lesson opens again at the line where you stopped.
 
 **A long video as files (fast, no waiting when you jump to a line)**

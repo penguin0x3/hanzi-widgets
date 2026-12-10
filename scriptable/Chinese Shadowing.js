@@ -986,6 +986,10 @@ function initLines(){
   box.addEventListener("click",function(ev){
     var wEl=ev.target&&ev.target.closest?ev.target.closest(".w"):null;
     var lineNode=ev.target&&ev.target.closest?ev.target.closest(".line"):null;
+    // A tap on a word looks it up only in the line being played. In any other line the tap
+    // (on a word or not) jumps the video to that line: most of a card is words, so a jump
+    // must not need a tap on the empty part.
+    if(wEl&&Number(wEl.getAttribute("data-line"))!==cur)wEl=null;
     if(wEl){
       ev.stopPropagation();
       if(wEl.classList.contains("punct"))return;
@@ -1214,7 +1218,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 z2";
+const VERSION = "2026-12-10 z3";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
