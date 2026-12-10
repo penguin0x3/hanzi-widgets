@@ -1004,6 +1004,10 @@ function startFilePlayer(src){
   v.addEventListener("playing",function(){onPlayerState(1)});
   v.addEventListener("pause",function(){onPlayerState(2)});
   v.addEventListener("waiting",function(){onPlayerState(3)});
+  // iOS does not always send "playing" again after "waiting" (or after a tap on the video's own
+  // play button), so the page thought the video stood still and the lines did not follow. The
+  // time moving while the video is not paused is the proof that it plays.
+  v.addEventListener("timeupdate",function(){if(!v.paused&&!v.ended&&playerState!==1)onPlayerState(1)});
   v.addEventListener("ended",function(){onPlayerState(0)});
   v.addEventListener("error",function(){var b=$("banner");if(b){b.textContent="The video file can't play here.";b.classList.add("show")}});
 }
@@ -1067,7 +1071,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 r";
+const VERSION = "2026-12-10 s";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
