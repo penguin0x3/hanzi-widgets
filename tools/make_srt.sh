@@ -21,7 +21,10 @@ for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
   echo "== $(basename "$v")"
   rm -rf "$WORK/frames"; mkdir -p "$WORK/frames"
   # 4 frames a second, only the lower 40% of the picture (where subtitles are).
-  ffmpeg -v error -y -i "$v" -vf "fps=4,crop=iw:ih*0.4:0:ih*0.6,scale=960:-1" -q:v 3 "$WORK/frames/%06d.jpg"
+  # A video still being written (or broken) is skipped, so the other videos still go to the iPhone.
+  if ! ffmpeg -v error -y -i "$v" -vf "fps=4,crop=iw:ih*0.4:0:ih*0.6,scale=960:-1" -q:v 3 "$WORK/frames/%06d.jpg" < /dev/null; then
+    echo "   cannot read this video now: skipped"; continue
+  fi
   "$WORK/ocr" "$WORK/frames" > "$WORK/ocr.jsonl"
   python3 "$HERE/subs/cues.py" "$WORK/ocr.jsonl" "$base.srt" 4
 done

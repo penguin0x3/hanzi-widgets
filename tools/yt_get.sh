@@ -52,10 +52,16 @@ total="$(wc -l < "$WORK/parts.tsv" | tr -d ' ')"
 touch "$DIR/videos.tsv" "$DIR/.vi-skip"
 while IFS=$'\t' read -r n start end; do
   out="$DIR/$base-p$n.mp4"
+  # A part made by an earlier run that stopped half way is kept if it plays to its end.
+  if [ -s "$out" ] && [ -f "$DIR/$base-p$n.srt" ] && ffprobe -v error -show_entries format=duration -of csv=p=0 "$out" >/dev/null 2>&1; then
+    echo "== part $n of $total: already there"; continue
+  fi
   echo "== part $n of $total"
   # Encoded again (not copied), so the cut is exact and the lines stay in time.
   ffmpeg -v error -y -ss "$start" -to "$end" -i "$video" -vf "scale=-2:'min(480,ih)'" \
-    -c:v h264_videotoolbox -b:v 600k -c:a aac -b:a 64k -ac 1 -movflags +faststart "$out" < /dev/null
+    -c:v h264_videotoolbox -b:v 600k -c:a aac -b:a 64k -ac 1 -movflags +faststart "$WORK/part.mp4" < /dev/null
+  # Made on this Mac first, then moved: writing straight into OneDrive can stall ("timed out").
+  mv "$WORK/part.mp4" "$out"
   cp "$WORK/$base-p$n.srt" "$DIR/$base-p$n.srt"
   name="$base-p$n.mp4"
   secs="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out" | cut -d. -f1)"

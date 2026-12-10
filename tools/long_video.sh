@@ -49,7 +49,9 @@ for video in "$DIR/long"/*.mp4 "$DIR/long"/*.mov "$DIR/long"/*.m4v; do
     echo "   part $n of $total"
     # Encoded again (not copied), so the cut is exact and the lines stay in time.
     ffmpeg -v error -y -ss "$start" -to "$end" -i "$video" -vf "scale=-2:'min(480,ih)'" \
-      -c:v h264_videotoolbox -b:v 600k -c:a aac -b:a 64k -ac 1 -movflags +faststart "$out" < /dev/null
+      -c:v h264_videotoolbox -b:v 600k -c:a aac -b:a 64k -ac 1 -movflags +faststart "$WORK/part.mp4" < /dev/null
+  # Made on this Mac first, then moved: writing straight into OneDrive can stall ("timed out").
+  mv "$WORK/part.mp4" "$out"
     cp "$WORK/$base-p$n.srt" "$DIR/$base-p$n.srt"
     secs="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out" | cut -d. -f1)"
     grep -v "^$name	" "$DIR/videos.tsv" > "$DIR/videos.tsv.new" || true
