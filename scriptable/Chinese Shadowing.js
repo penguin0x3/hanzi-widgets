@@ -648,6 +648,8 @@ button:active{opacity:.6}
 #playBtn svg{width:22px;height:22px;fill:#fff}
 #repeatBtn.loopOn{color:${t.accent}}
 #repeatBtn.loopOn svg{background:${t.accent};fill:#fff;border-radius:8px;padding:2px}
+#shadowBtn.on .slbl{display:none}
+#shadowBtn.on svg{width:42px;height:42px;padding:10px;border-radius:50%;background:${t.accent};fill:#fff;box-shadow:0 2px 8px rgba(0,0,0,.16)}
 .seg{display:flex;background:rgba(0,0,0,.06);border-radius:10px;padding:2px;flex:0 0 auto}
 .seg button{height:28px;min-width:42px;padding:0 6px;border-radius:8px;font-size:12px;color:${t.muted}}
 .seg button.on{background:#fff;color:${t.fg};box-shadow:0 1px 4px rgba(0,0,0,.12)}
@@ -675,7 +677,7 @@ button:active{opacity:.6}
     <button id="prevBtn" class="ctl" type="button" aria-label="Prev"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5.5v13L9.5 12z"/></svg>Prev</button>
     <button id="repeatBtn" class="ctl" type="button" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h9.2l-2.1-2.1L15.5 3.5 20 8l-4.5 4.5-1.4-1.4L16.2 9H7a2 2 0 0 0-2 2v1H3v-1a4 4 0 0 1 4-4zm10 10H7.8l2.1 2.1-1.4 1.4L4 16l4.5-4.5 1.4 1.4L7.8 15H17a2 2 0 0 0 2-2v-1h2v1a4 4 0 0 1-4 4z"/></svg><span id="repeatLabel">Repeat</span></button>
     <button id="playBtn" type="button" aria-label="Play"></button>
-    <button id="shadowBtn" class="ctl" type="button" aria-label="Shadow mode"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg>Shadow</button>
+    <button id="shadowBtn" class="ctl" type="button" aria-label="Shadow mode"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg><span class="slbl">Shadow</span></button>
     <button id="nextBtn" class="ctl" type="button" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5.5v13L14.5 12z"/></svg>Next</button>
   </div>
   <div class="row">
@@ -1327,7 +1329,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 z4";
+const VERSION = "2026-12-10 z5";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
