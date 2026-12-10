@@ -700,11 +700,27 @@ function sendPos(i){
   }
   lastPosAt=now;lastPosLine=i;send("pos:"+i);
 }
+// The line being spoken goes to the top of the list, right under the video. The place is worked
+// out by hand (scrollIntoView with scroll-margin did not always move on the iPhone).
 function scrollToLine(i,instant){
   var el=lineEl(i);if(!el)return;
-  suppressScrollUntil=Date.now()+800;
-  try{el.scrollIntoView({behavior:instant?"auto":"smooth",block:"start"})}catch(e){el.scrollIntoView()}
+  var top=$("top"),under=top?top.getBoundingClientRect().bottom:0;
+  var y=window.pageYOffset+el.getBoundingClientRect().top-under-12;
+  if(y<0)y=0;
+  // Moved by the page itself, a small step each frame: the browser's own smooth scroll was
+  // stopped half way while the video played, so the line stayed low or hidden.
+  // Steps by the clock, so a slow frame rate only makes it less smooth, never stops it short.
+  if(scrollAnim)clearTimeout(scrollAnim);scrollAnim=0;
+  var from=window.pageYOffset,dist=y-from;
+  if(instant||Math.abs(dist)<2){window.scrollTo(0,y);return}
+  var t0=Date.now(),dur=260;
+  (function step(){
+    var k=Math.min(1,(Date.now()-t0)/dur);k=1-Math.pow(1-k,3);
+    window.scrollTo(0,from+dist*k);
+    scrollAnim=k<1?setTimeout(step,16):0;
+  })();
 }
+var scrollAnim=0;
 function setCurrent(i,opts){
   opts=opts||{};
   if(!lines.length)return;
@@ -842,10 +858,12 @@ function poll(){
   if(idx!==cur)setCurrent(idx);
 }
 setInterval(poll,100);
-window.addEventListener("scroll",function(){
-  var now=Date.now();if(now<suppressScrollUntil)return;manualPauseUntil=now+4000;
-},{passive:true});
-document.addEventListener("wheel",function(){var now=Date.now();if(now<suppressScrollUntil)return;manualPauseUntil=now+4000},{passive:true});
+// Only your finger (or a mouse wheel) stops the list from following for 4 s. Before, the page's
+// own smooth scroll could last longer than the time it was ignored, so it counted as yours and
+// the list stopped following: the line being spoken ended up low on the screen or hidden.
+function byHand(){manualPauseUntil=Date.now()+4000;if(scrollAnim){clearTimeout(scrollAnim);scrollAnim=0}}
+document.addEventListener("touchmove",byHand,{passive:true});
+document.addEventListener("wheel",byHand,{passive:true});
 function bindLongPress(el,delay,onLong,onTap){
   var timer=null,fired=false,sx=0,sy=0;
   el.addEventListener("pointerdown",function(ev){fired=false;sx=ev.clientX||0;sy=ev.clientY||0;timer=setTimeout(function(){fired=true;onLong(ev)},delay)});
@@ -1101,7 +1119,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 w";
+const VERSION = "2026-12-10 x";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
