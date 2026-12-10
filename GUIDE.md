@@ -59,23 +59,27 @@ The **Write** button on the word and radical pages opens Write on just that char
 
 Write needs internet the first time it shows a character. After that, the characters you wrote also work offline. It does not change your widgets, settings or progress.
 
-## Chinese Shadowing (shadow with YouTube)
+## Chinese Shadowing
 
-1. In the YouTube app, open a video with Chinese captions (the CC button shows Chinese).
-2. Tap **Share**, then **More**, then **Run Script** (Scriptable), then **Chinese Shadowing**. Or copy the link, run **Chinese Shadowing** in Scriptable and tap **Paste YouTube link**.
-3. Wait a few seconds. If an ad plays, the script asks you to open the page: skip or wait for the ad, tap **Done**, and it goes on.
-4. The lesson opens: the video on top, the lines below with pinyin.
-   - Tap a line to play it. **Repeat** plays it again; hold **Repeat** to loop it.
-   - Turn on **Shadow**: after each line the video waits (the line length plus 1 second) so you can say it, then plays the next line.
-   - **0.5x / 0.75x / 1x** change the speed. **Pinyin** and **Hanzi** hide a row.
-   - Tap a word for its meaning, **Listen** and **Save** (it goes to your words, like Add Word). Hold a word to change its pinyin.
-**Red Note (or any) videos, offline.** Save a video from Red Note, put it in OneDrive > **Chinese Shadowing**, and on the Mac run `tools/make_srt.sh` (it reads the subtitles printed on the video and writes an .srt next to it). On the iPhone, once: Scriptable > Settings > File Bookmarks > Add Bookmark > pick that OneDrive folder, name it `Chinese Shadowing`. Then in Chinese Shadowing tap **My videos (OneDrive)**.
+Run **Chinese Shadowing**. The first screen has two buttons: **YouTube** and **My videos (OneDrive)**.
 
-No video yet? Run **Chinese Shadowing** and tap **Starter videos (HSK 1-3)**: 10 easy videos with Chinese captions, easiest first.
+**My videos (OneDrive): your own saved videos, offline (for example from Red Note)**
+1. Save a video from Red Note and put it in OneDrive > **Chinese Shadowing**.
+2. On the Mac, run `tools/make_srt.sh`. It reads the subtitles printed on the video and writes an .srt with the same name next to it.
+3. On the iPhone, once: Scriptable > Settings > File Bookmarks > Add Bookmark > pick that OneDrive folder, and name it `Chinese Shadowing`.
+4. Tap **My videos (OneDrive)** and pick a video. A video marked "no subtitles yet" needs step 2 first.
 
-5. Next time, run **Chinese Shadowing** with no link: your lessons are listed and open at the line where you stopped.
+**YouTube**
+1. **Video list** shows your YouTube lessons and 10 easy starter videos (HSK 1-3) with Chinese captions. **Paste link** opens any video with Chinese captions. Or, in the YouTube app: **Share** > **More** > **Run Script** > **Chinese Shadowing**.
+2. Wait a few seconds. If an ad plays, the script asks you to open the page: skip or wait for the ad, tap **Done**, and it goes on.
+3. No Chinese captions? Chinese Shadowing offers to import an .srt or .vtt file for the video. You can also share the file to Chinese Shadowing.
 
-No Chinese captions? Get an .srt or .vtt file for the video, then in Chinese Shadowing tap **Import .srt / .vtt file** (or share the file to Chinese Shadowing) and paste the video link.
+**Practice (the same for both)**
+- The video is on top, the lines are below with pinyin. Tap a line to play it. **Repeat** plays it again; hold **Repeat** to loop it.
+- Turn on **Shadow**: after each line the video waits (the line length plus 1 second) so you can say it, then plays the next line.
+- **0.5× / 0.75× / 1×** change the speed. **pīnyīn** and **汉字** hide a row.
+- Tap a word for its meaning, **Listen** and **Save** (it goes to your words, like Add Word). Hold a word to change its pinyin.
+- A lesson opens again at the line where you stopped.
 
 ## Add your own words
 
