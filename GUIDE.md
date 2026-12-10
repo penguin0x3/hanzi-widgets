@@ -66,8 +66,8 @@ Run **Chinese Shadowing**. The first screen has two buttons: **YouTube** and **M
 **My videos (OneDrive): your own saved videos, offline (for example from Red Note)**
 1. Save a video from Red Note and put it in OneDrive > **Chinese Shadowing**.
 2. On the Mac, run `tools/make_srt.sh`. It reads the subtitles printed on the video and writes an .srt with the same name next to it.
-3. On the iPhone, once: Scriptable > Settings > File Bookmarks > Add Bookmark > pick that OneDrive folder, and name it `Chinese Shadowing`.
-4. Tap **My videos (OneDrive)** and pick a video. A video marked "no subtitles yet" needs step 2 first.
+3. On the iPhone, tap **My videos (OneDrive)** > **Add video**. The file picker opens twice: pick the video, then its .srt (in OneDrive > Chinese Shadowing). No bookmark is needed: OneDrive on the iPhone does not let apps pick a whole folder, but it lets them pick files.
+4. The video is copied to Scriptable's folder on the iPhone (not iCloud), so next time it is in the My videos list and opens at the line where you stopped. **Delete a video** removes the lesson and that copy (each video is about 10 to 15 MB).
 
 **YouTube**
 1. **Video list** shows your YouTube lessons and 10 easy starter videos (HSK 1-3) with Chinese captions. **Paste link** opens any video with Chinese captions. Or, in the YouTube app: **Share** > **More** > **Run Script** > **Chinese Shadowing**.

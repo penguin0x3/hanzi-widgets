@@ -14,7 +14,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: f
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 g";
+const VERSION = "2026-12-10 h";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -295,88 +295,105 @@ async function importSubtitles(path, id) {
   return lesson;
 }
 
-// ---------- my videos (a OneDrive folder, through Scriptable's File Bookmarks) ----------
-// The folder holds videos (.mp4 / .mov) and, next to each, a subtitle file with the same name
-// (.srt or .vtt), made on the Mac with tools/make_srt.sh.
-const VIDEO_BOOKMARK = "Chinese Shadowing";
+// ---------- my videos (your own video files, for example Red Note videos in OneDrive) ----------
+// On the iPhone, OneDrive lets an app pick files but not a whole folder, so each video is added
+// once with the file picker: the video, then its .srt / .vtt (made on the Mac with tools/make_srt.sh).
+// The video is copied to Scriptable's own folder on the iPhone (not iCloud) and kept there until
+// you delete it, so the lesson opens again without picking.
 const VIDEO_EXT = /\.(mp4|mov|m4v)$/i;
+const SUB_EXT = /\.(srt|vtt)$/i;
 const local = FileManager.local();
+const VIDEO_DIR = local.joinPath(local.documentsDirectory(), "shadow-video");
 
-function videoFolder() {
-  try { if (local.bookmarkExists(VIDEO_BOOKMARK)) return local.bookmarkedPath(VIDEO_BOOKMARK); } catch (e) {}
-  return null;
-}
-// A stable 11-character id from the file name, so the lesson keeps its place.
+// A stable 11-character id from the file name, so adding the same video again finds its lesson.
 function fileId(name) {
   let h1 = 0x811c9dc5, h2 = 0x1505;
   for (const ch of name) { const c = ch.codePointAt(0); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 33) + c) >>> 0; }
   return ("v" + h1.toString(36) + h2.toString(36) + "0000000000").slice(0, 11);
 }
-function subtitleFor(dir, name) {
-  const base = name.replace(VIDEO_EXT, "");
-  for (const ext of [".srt", ".vtt", ".SRT", ".VTT"]) {
-    const p = local.joinPath(dir, base + ext);
-    if (local.fileExists(p)) return p;
-  }
+async function pickFile() {
+  try { const p = await DocumentPicker.openFile(); return p ? String(Array.isArray(p) ? p[0] : p) : null; }
+  catch (e) { return null; } // cancelled
+}
+const baseName = p => String(p).split("/").pop();
+function readAny(p) {
+  try { if (local.fileExists(p)) return local.readString(p); } catch (e) {}
+  try { if (fm.fileExists(p)) return fm.readString(p); } catch (e) {}
   return null;
 }
+
+// My videos: Add video, your video lessons (with the line you are on), Delete. null = Back.
 async function myVideos() {
-  const dir = videoFolder();
-  if (!dir) {
-    await info("Set up the video folder once", "In Scriptable: Settings > File Bookmarks > Add Bookmark > pick the OneDrive folder \"Chinese Shadowing\", and name the bookmark: " + VIDEO_BOOKMARK);
+  for (;;) {
+    const lessons = (await listLessons()).filter(l => l.source === "video");
+    const a = new Alert();
+    a.title = "My videos";
+    a.message = lessons.length ? "Pick a video, or add one." : "Add a video: pick the video file, then its .srt file. Both can be in OneDrive.";
+    a.addAction("Add video");
+    for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
+    if (lessons.length) a.addDestructiveAction("Delete a video");
+    a.addCancelAction("Back");
+    const i = await a.presentSheet();
+    if (i < 0) return null;
+    if (i === 0) { const l = await addVideo(); if (l) return l; continue; }
+    if (i - 1 < lessons.length) return await withReadings(await loadLesson(lessons[i - 1].id));
+    const d = new Alert();
+    d.title = "Delete which video?";
+    lessons.forEach(l => d.addDestructiveAction(l.title));
+    d.addCancelAction("Cancel");
+    const k = await d.presentSheet();
+    if (k >= 0) {
+      const full = await loadLesson(lessons[k].id);
+      try { if (full && full.file && local.fileExists(local.joinPath(VIDEO_DIR, full.file))) local.remove(local.joinPath(VIDEO_DIR, full.file)); } catch (e) {}
+      fm.remove(lessonPath(lessons[k].id));
+    }
+  }
+}
+
+// Pick the video, then its subtitles (either order works). Returns the new lesson, or null.
+async function addVideo() {
+  const first = await pickFile();
+  if (!first) return null;
+  let video = VIDEO_EXT.test(first) ? first : null, sub = SUB_EXT.test(first) ? first : null;
+  if (!video && !sub) { await info("Not a video", "Pick a video file (.mp4 or .mov), then its .srt file."); return null; }
+  const second = await pickFile();
+  if (!second) return null;
+  if (!video && VIDEO_EXT.test(second)) video = second;
+  if (!sub && SUB_EXT.test(second)) sub = second;
+  if (!video) { await info("No video picked", "Pick a video file (.mp4 or .mov) and its .srt file."); return null; }
+  if (!sub) { await info("No subtitles picked", "Pick the .srt file of the video too. Make it on the Mac first (tools/make_srt.sh)."); return null; }
+  const text = readAny(sub);
+  if (!text) { await info("Could not read the subtitles", "Try again. If it is in OneDrive, open it in the Files app once first."); return null; }
+  const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
+  if (!lines.length) { await info("No lines found", "The subtitle file is empty or not .srt / .vtt."); return null; }
+  const name = baseName(video);
+  const id = fileId(name);
+  const file = id + (name.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
+  try {
+    if (!local.fileExists(VIDEO_DIR)) local.createDirectory(VIDEO_DIR, true);
+    const copy = local.joinPath(VIDEO_DIR, file);
+    if (local.fileExists(copy)) local.remove(copy);
+    local.copy(video, copy);
+  } catch (e) {
+    await info("Could not copy the video", "Try again. If it is in OneDrive, open it in the Files app once first.");
     return null;
   }
-  let names = [];
-  try { names = local.listContents(dir).filter(n => VIDEO_EXT.test(n)).sort(); } catch (e) {}
-  if (!names.length) { await info("No videos yet", "Put Red Note videos in the OneDrive folder \"Chinese Shadowing\". Then make the subtitles on the Mac."); return null; }
-  const a = new Alert();
-  a.title = "My videos";
-  a.message = "Videos in OneDrive > Chinese Shadowing.";
-  const items = names.map(n => ({ name: n, sub: subtitleFor(dir, n) }));
-  for (const v of items) a.addAction(v.name.replace(VIDEO_EXT, "") + (v.sub ? "" : "  (no subtitles yet)"));
-  a.addCancelAction("Back");
-  const i = await a.presentSheet();
-  if (i < 0) return null;
-  return await openMyVideo(dir, items[i].name, items[i].sub);
-}
-async function openMyVideo(dir, name, sub) {
-  const id = fileId(name);
-  const old = await loadLesson(id);
-  if (old) return await withReadings(old);
-  if (!sub) { await info("No subtitles yet", "Make them on the Mac first (tools/make_srt.sh). The .srt file goes next to the video with the same name."); return null; }
-  let text = null;
-  try { text = local.readString(sub); } catch (e) {}
-  if (!text) { await info("Could not read the subtitles", "Open the folder in the Files app once (so OneDrive downloads it), then try again."); return null; }
-  const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
-  if (!lines.length) { await info("No lines found", "The subtitle file next to the video is empty or not .srt / .vtt."); return null; }
   await warnNoDict();
   const lesson = makeLesson({ id, title: name.replace(VIDEO_EXT, ""), source: "video", track: null, lines }, await getDictMap(), new Date());
-  lesson.file = name;
+  lesson.file = file;
   saveLesson(lesson);
   return lesson;
 }
-// The page can only play a file that sits next to it, so the video is copied to Scriptable's own
-// folder (only the one being practised is kept there). Returns the page file to load, or null.
+
+// The page can only play a file that sits next to it: the page is written into the video folder.
+// Returns the page file to load, or null.
 async function videoPage(lesson, html) {
-  const dir = videoFolder();
-  const src = dir && lesson.file ? local.joinPath(dir, lesson.file) : null;
-  if (!src || !local.fileExists(src)) {
-    await info("Video not found", "\"" + (lesson.file || lesson.title) + "\" is not in the OneDrive folder any more.");
+  const file = lesson.file || "";
+  if (!file || !local.fileExists(local.joinPath(VIDEO_DIR, file))) {
+    await info("Video not found", "The video of \"" + lesson.title + "\" is not on this iPhone any more. Delete it in My videos and add it again.");
     return null;
   }
-  const cache = local.joinPath(local.documentsDirectory(), "shadow-video");
-  if (!local.fileExists(cache)) local.createDirectory(cache, true);
-  const ext = (lesson.file.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
-  const copy = local.joinPath(cache, lesson.id + ext);
-  try {
-    for (const n of local.listContents(cache)) if (VIDEO_EXT.test(n) && n !== lesson.id + ext) local.remove(local.joinPath(cache, n));
-    if (local.fileExists(copy) && local.fileSize(copy) !== local.fileSize(src)) local.remove(copy);
-    if (!local.fileExists(copy)) local.copy(src, copy);
-  } catch (e) {
-    await info("Could not open the video", "Open the folder in the Files app once (so OneDrive downloads the video), then try again.");
-    return null;
-  }
-  const page = local.joinPath(cache, "practice.html");
+  const page = local.joinPath(VIDEO_DIR, "practice.html");
   local.writeString(page, html);
   return page;
 }
