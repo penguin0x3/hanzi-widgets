@@ -82,11 +82,12 @@ Run **Chinese Shadowing**. The first screen has two buttons: **YouTube** and **M
 - Tap a word for its meaning, **Listen** and **Save** (it goes to your words, like Add Word). Hold a word to change its pinyin.
 - A lesson opens again at the line where you stopped.
 
-**A long YouTube video as files (fast, no waiting when you jump to a line)**
-YouTube inside the app is slow to start and waits after every jump. For a video you study often, put it in My videos:
-1. On the Mac, run `tools/yt_get.sh "https://www.youtube.com/watch?v=..."`. If YouTube asks to sign in, run `YT_BROWSER=chrome tools/yt_get.sh "https://..."` (the browser where you are signed in to YouTube).
-2. It saves the video at 480p with YouTube's own Chinese captions, cuts it into parts of 12 minutes, and sends them to the iPhone. In My videos the parts read "Title (1/9)", "Title (2/9)" and so on.
-3. The parts have no Vietnamese line (a long video is many AI calls). To translate one part, remove its line from `.vi-skip` in the Chinese Shadowing folder and run `tools/make_srt.sh`.
+**A long video as files (fast, no waiting when you jump to a line)**
+YouTube inside the app is slow to start and waits after every jump. For a long video you study often, save it yourself and put it in My videos:
+1. Save the video as .mp4 in OneDrive > **Chinese Shadowing** > **long** (480p is enough). If you can also get its Chinese subtitles as .srt, save them there with the same name (`talk.mp4`, `talk.srt`).
+2. On the Mac, run `tools/long_video.sh`. It downloads nothing. It cuts the video into parts of 12 minutes and sends them to the iPhone. In My videos the parts read "talk (1/9)", "talk (2/9)" and so on.
+3. Without an .srt it reads the subtitles printed on the picture (slow for a long video, and only when the video shows them).
+4. The parts have no Vietnamese line (a long video is many AI calls). To translate one part, remove its line from `.vi-skip` in the Chinese Shadowing folder and run `tools/make_srt.sh`.
 
 For your own study only: the video belongs to its maker.
 

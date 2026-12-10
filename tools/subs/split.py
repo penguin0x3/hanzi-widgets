@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuts the subtitles of a long video into parts (called by yt_get.sh).
+"""Cuts the subtitles of a long video into parts (called by long_video.sh).
 
   split.py video.srt minutes outdir base
 
