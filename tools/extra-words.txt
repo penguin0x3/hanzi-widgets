@@ -1,0 +1,145 @@
+# Words added from a friend's HSK 1-6 list (2026-12-09) that were not in the HSK 2.0 lists.
+# One word per line: level | hanzi | pinyin | meaning | short meaning (all but level and hanzi optional; empty fields come from dict.txt).
+# Run after build_data.py: python3 tools/add_words.py data
+hsk1-2 | 饭店
+hsk1-2 | 一下 |  |  | a bit; briefly (after a verb)
+hsk1-2 | 踢足球 | tīzúqiú | to play soccer
+hsk3 | 只有 | zhǐyǒu | only; only if (… 才)
+hsk3 | 刷牙
+hsk3 | 刮风
+hsk3 | 黄河 | HuángHé | Yellow River
+hsk3 | 电子邮件
+hsk4 | 停
+hsk4 | 转 | zhuǎn | to turn; to change; to pass on
+hsk4 | 照
+hsk4 | 生意 | shēngyi | business; trade
+hsk4 | 研究
+hsk4 | 空 | kōng | empty; sky; in vain
+hsk4 | 地点
+hsk4 | 左右
+hsk4 | 作家
+hsk4 | 修理
+hsk4 | 高速公路
+hsk4 | 互联网 | hùliánwǎng | Internet
+hsk4 | 百分之
+hsk4 | 弹钢琴 | tángāngqín | to play the piano
+hsk5 | 嗯 |  |  | mm; OK; yeah
+hsk5 | 抓
+hsk5 | 或许
+hsk5 | 靠 |  |  | to lean on; to rely on
+hsk5 | 伤害
+hsk5 | 偷
+hsk5 | 首 | shǒu | (measure word for songs and poems); head; first | (MW for songs, poems)
+hsk5 | 碰
+hsk5 | 组
+hsk5 | 老婆
+hsk5 | 日子
+hsk5 | 恭喜 |  |  | congratulations
+hsk5 | 模特
+hsk5 | 追
+hsk5 | 梦想
+hsk5 | 签 |  |  | to sign
+hsk5 | 超级
+hsk5 | 怀孕
+hsk5 | 分手
+hsk5 | 在乎 | zàihu | to care about; to mind | to care about; to mind
+hsk5 | 国王
+hsk5 | 尽快 |  |  | as soon as possible
+hsk5 | 称
+hsk5 | 媒体
+hsk5 | 无所谓 |  |  | doesn't matter
+hsk5 | 滑
+hsk5 | 在于
+hsk5 | 员工
+hsk5 | 假设
+hsk5 | 抱怨
+hsk5 | 投入
+hsk5 | 内部 |  |  | inside; internal
+hsk5 | 搜索 |  |  | to search
+hsk5 | 网络
+hsk5 | 重大
+hsk5 | 主题
+hsk5 | 牙齿
+hsk5 | 主任
+hsk5 | 欧洲 | Ōuzhōu | Europe
+hsk5 | 交往 |  |  | to associate with; to date
+hsk5 | 类型
+hsk5 | 演讲 |  |  | to give a speech
+hsk5 | 戒
+hsk5 | 划 | huá | to row; to paddle; to scratch
+hsk5 | 占 |  |  | to occupy; to take up
+hsk5 | 挣 |  |  | to earn (money)
+hsk5 | 敏感
+hsk5 | 当心
+hsk5 | 字母
+hsk5 | 连续
+hsk5 | 夸张
+hsk5 | 迟早
+hsk5 | 轻易
+hsk5 | 着火
+hsk5 | 平安
+hsk5 | 成人
+hsk5 | 播放 |  |  | to broadcast; to play
+hsk5 | 健身
+hsk5 | 列车
+hsk5 | 香肠
+hsk5 | 位于 |  |  | to be located at
+hsk5 | 写作
+hsk5 | 大厦 | dàshà | large building; mansion
+hsk5 | 摔倒
+hsk5 | 胃口
+hsk5 | 装修 |  |  | to decorate (a home)
+hsk5 | 维修 |  |  | to repair; maintenance
+hsk5 | 文字
+hsk5 | 耳环
+hsk5 | 冰激凌
+hsk5 | 生长
+hsk5 | 随身 |  |  | to carry on oneself
+hsk5 | 培训
+hsk5 | 后背 |  |  | back (of the body)
+hsk5 | 出示 |  |  | to show (ID, ticket)
+hsk5 | 志愿者
+hsk5 | 特色 |  |  | distinctive feature
+hsk5 | 色彩
+hsk5 | 乐器
+hsk5 | 报社
+hsk5 | 报到 |  |  | to report for duty; check in
+hsk5 | 吸取 |  |  | to absorb; to learn (a lesson)
+hsk5 | 外公 |  |  | grandfather (mother's side)
+hsk5 | 兼职 |  |  | part-time job
+hsk5 | 昆虫
+hsk5 | 消极
+hsk5 | 夏令营
+hsk5 | 勿
+hsk5 | 淘气
+hsk5 | 看望
+hsk5 | 讨价还价 |  |  | to bargain
+hsk5 | 印刷
+hsk5 | 种类
+hsk5 | 池塘
+hsk5 | 商务
+hsk5 | 粗糙
+hsk5 | 熬夜
+hsk5 | 词汇 |  |  | vocabulary
+hsk5 | 潮湿
+hsk5 | 差距
+hsk5 | 难免 |  |  | hard to avoid
+hsk5 | 急诊 |  |  | emergency treatment
+hsk5 | 冷淡
+hsk5 | 兑换
+hsk5 | 用功 |  |  | hardworking (studies)
+hsk5 | 学历 |  |  | education background
+hsk5 | 岛屿
+hsk5 | 时差
+hsk5 | 长辈
+hsk5 | 朗读
+hsk5 | 一再
+hsk5 | 随手 |  |  | while doing it; casually
+hsk5 | 押金
+hsk5 | 好客 |  |  | hospitable
+hsk5 | 一律
+hsk5 | 开水
+hsk5 | 经商 |  |  | to do business
+hsk5 | 拼音 |  |  | pinyin
+hsk5 | 归纳
+hsk5 | 名胜古迹 |  |  | famous sights
