@@ -965,7 +965,7 @@ window.setWord=function(lineIdx,wordIndex,pinyin){
 // YouTube's own captions would repeat the lines below (or show a translation): turn them off.
 function ccOff(){if(!player)return;try{player.setOption("captions","track",{})}catch(e){}try{player.unloadModule("captions")}catch(e){}try{player.unloadModule("cc")}catch(e){}}
 function onPlayerReady(){
-  playerReady=true;
+  playerReady=true;hideBanner();
   ccOff();
   try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
   if(lines.length&&lines[cur]){
@@ -974,8 +974,11 @@ function onPlayerReady(){
   }
   setCurrent(cur,{instant:true,forcePos:true});syncButtons();
 }
+// The red "can't load" note goes away as soon as the player answers: a slow YouTube start is not
+// a missing video.
+function hideBanner(){var b=$("banner");if(b)b.classList.remove("show")}
 function onPlayerState(state){
-  playerState=state;
+  playerState=state;if(state===1||state===3)hideBanner();
   if(state===1&&!window.__ccOff){window.__ccOff=true;ccOff();setTimeout(ccOff,1500)}
   syncButtons();
 }
@@ -1031,7 +1034,7 @@ window.onYouTubeIframeAPIReady=function(){
 function noVideo(){var b=$("banner");if(b&&!playerReady){b.textContent="The video can't load (no internet?). The lines and the dictionary still work.";b.classList.add("show")}}
 if(LESSON.video){startFilePlayer(String(LESSON.video))}
 else{
-setTimeout(noVideo,12000);
+setTimeout(noVideo,25000);
 (function loadYT(){
   var tag=document.createElement("script");tag.onerror=noVideo;tag.src="https://www.youtube.com/iframe_api";var first=document.getElementsByTagName("script")[0];if(first&&first.parentNode)first.parentNode.insertBefore(tag,first);else document.head.appendChild(tag);
 })();
@@ -1046,6 +1049,19 @@ function fitLines(){
     while(w.scrollHeight>room&&size>15){size-=1;w.style.fontSize=size+"px"}
   }
 }
+// On the iPhone the top (video and red note) was once drawn narrower than the screen while the
+// rest was right: the page was first laid out in a smaller window and the fixed top kept that
+// width. So the top gets the window's real width, again after every size change.
+function fitTop(){
+  var w=window.innerWidth;if(!w)return;
+  var a=$("top"),b=$("banner");
+  if(a){a.style.right="auto";a.style.width=w+"px"}
+  if(b){b.style.right="auto";b.style.width=w+"px"}
+}
+window.addEventListener("resize",function(){fitTop();fitLines()});
+window.addEventListener("orientationchange",fitTop);
+if(window.visualViewport)window.visualViewport.addEventListener("resize",fitTop);
+fitTop();setTimeout(fitTop,300);setTimeout(fitTop,1500);setTimeout(fitTop,5000);
 applyToggles();initControls();initLines();setCurrent(cur,{instant:true});
 setTimeout(function(){scrollToLine(cur,true)},60);
 syncButtons();
@@ -1071,7 +1087,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 s";
+const VERSION = "2026-12-10 t";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
