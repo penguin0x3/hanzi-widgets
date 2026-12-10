@@ -83,8 +83,17 @@ body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","P
 #vseek .track{position:absolute;left:8px;right:8px;bottom:6px;height:4px;border-radius:2px;background:rgba(255,255,255,.35)}
 #vseek .fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:#fff}
 #vseek .knob{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;left:0}
-.vjump{position:absolute;bottom:26px;width:40px;height:26px;border:0;border-radius:13px;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;padding:0;-webkit-tap-highlight-color:transparent}
-#vback{right:54px}#vfwd{right:8px}
+#vtap{position:absolute;left:0;top:0;right:0;bottom:22px;-webkit-tap-highlight-color:transparent}
+#vov{position:absolute;left:0;top:0;right:0;bottom:22px;display:flex;align-items:center;justify-content:center;gap:34px;background:rgba(0,0,0,.35);opacity:0;transition:opacity .2s;pointer-events:none}
+#vov.show{opacity:1}
+#vov.show .vbig{pointer-events:auto}
+.vbig{width:52px;height:52px;border:0;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;padding:0;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,.5);-webkit-tap-highlight-color:transparent;position:relative}
+.vbig svg{width:30px;height:30px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vbig span{position:absolute;font-size:11px;font-weight:700;top:50%;left:50%;transform:translate(-50%,-38%)}
+#vplay{width:62px;height:62px}#vplay svg{fill:#fff;stroke:none;width:34px;height:34px}
+.vflash{position:absolute;top:0;bottom:22px;width:38%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px;background:rgba(255,255,255,.18);opacity:0;transition:opacity .35s;pointer-events:none}
+.vflash.l{left:0;border-radius:0 50% 50% 0}.vflash.r{right:0;border-radius:50% 0 0 50%}
+.vflash.on{opacity:1;transition:none}
 #banner{display:none;position:fixed;left:0;right:0;top:calc(var(--hh) + var(--ph) + 12px);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
 #lines{padding:calc(var(--hh) + var(--ph) + 24px) 12px 140px}
@@ -343,6 +352,12 @@ function seekFile(t){
   if(lines.length)setCurrent(findLineAt(t),{forcePos:true});
   drawSeek(t);syncButtons();
 }
+function drawPlayIcon(){
+  var b=$("vplay"),v=fileVideo;if(!b||!v)return;
+  var svg=b.querySelector("svg"),want=v.paused?"p":"s";if(b.__icon===want)return;b.__icon=want;
+  svg.innerHTML=v.paused?'<path d="M8 5v14l11-7z"/>':'<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>';
+  b.setAttribute("aria-label",v.paused?"Play":"Pause");
+}
 function drawSeek(t){
   var v=fileVideo,sk=$("vseek");if(!v||!sk||!v.duration)return;
   var k=Math.min(1,Math.max(0,t/v.duration))*100;
@@ -357,7 +372,7 @@ function poll(){
     if(fs!==playerState&&!(fs===2&&playerState===3))onPlayerState(fs);
   }
   if(fileVideo){var tl=$("vtime");if(tl){var mm=function(x){x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};var txt=fileVideo.duration?mm(fileVideo.currentTime)+" / "+mm(fileVideo.duration):"";if(tl.textContent!==txt)tl.textContent=txt}
-    if(!(fileVideo.__dragging&&fileVideo.__dragging()))drawSeek(fileVideo.currentTime)}
+    if(!(fileVideo.__dragging&&fileVideo.__dragging()))drawSeek(fileVideo.currentTime);drawPlayIcon()}
   if(!playerReady||!player||!lines.length)return;
   if(isPausing)return;
   var t=0;try{t=player.getCurrentTime()}catch(e){return}
@@ -542,13 +557,35 @@ function startFilePlayer(src){
   box.parentNode.replaceChild(v,box);v.id="player";fileVideo=v;
   // No video controls of its own: their seek bar and 10-second jumps were slow on the iPhone.
   // Jump with the lines (tap one) or Prev / Next; a tap on the video plays or stops it.
-  v.addEventListener("click",function(){$("playBtn").click()});
   var tl=document.createElement("div");tl.id="vtime";v.parentNode.appendChild(tl);
   var sk=document.createElement("div");sk.id="vseek";sk.innerHTML='<div class="track"><div class="fill"></div><div class="knob"></div></div>';v.parentNode.appendChild(sk);
-  var bk=document.createElement("button");bk.id="vback";bk.className="vjump";bk.type="button";bk.textContent="−10s";v.parentNode.appendChild(bk);
-  var fw=document.createElement("button");fw.id="vfwd";fw.className="vjump";fw.type="button";fw.textContent="+10s";v.parentNode.appendChild(fw);
-  bk.addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime-10)});
-  fw.addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime+10)});
+  // Like YouTube: one tap shows back 10 / play / forward 10 in the middle (hidden after 3 s);
+  // a double tap on the left or right side jumps 10 s, and more taps on that side keep jumping.
+  var tap=document.createElement("div");tap.id="vtap";v.parentNode.insertBefore(tap,v.nextSibling);
+  var arc='<path d="M12 4a8 8 0 1 1-7.4 5"/>';
+  var ov=document.createElement("div");ov.id="vov";ov.innerHTML=
+    '<button id="vback" class="vbig" type="button" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24">'+arc+'<path d="M12 1v6l-4-3z" fill="#fff"/></svg><span>10</span></button>'+
+    '<button id="vplay" class="vbig" type="button" aria-label="Play"><svg viewBox="0 0 24 24"></svg></button>'+
+    '<button id="vfwd" class="vbig" type="button" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24" style="transform:scaleX(-1)">'+arc+'<path d="M12 1v6l-4-3z" fill="#fff"/></svg><span>10</span></button>';
+  v.parentNode.appendChild(ov);
+  var fl=document.createElement("div");fl.className="vflash l";v.parentNode.appendChild(fl);
+  var fr=document.createElement("div");fr.className="vflash r";v.parentNode.appendChild(fr);
+  var hideT=null;
+  function showOv(){ov.classList.add("show");drawPlayIcon();if(hideT)clearTimeout(hideT);hideT=setTimeout(hideOv,3000)}
+  function hideOv(){ov.classList.remove("show");if(hideT)clearTimeout(hideT);hideT=null}
+  function jump(d){seekFile(v.currentTime+d);var f=d<0?fl:fr;f.textContent=(d<0?"−":"+")+"10s";f.classList.add("on");setTimeout(function(){f.classList.remove("on")},50)}
+  $("vback").addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime-10);showOv()});
+  $("vfwd").addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime+10);showOv()});
+  $("vplay").addEventListener("click",function(ev){ev.stopPropagation();$("playBtn").click();setTimeout(drawPlayIcon,150);showOv()});
+  var lastTap=0,lastSide="",tapT=null,burstUntil=0;
+  tap.addEventListener("click",function(ev){
+    var r=tap.getBoundingClientRect(),x=((ev.clientX||0)-r.left)/(r.width||1),now=Date.now();
+    var side=x<0.4?"l":(x>0.6?"r":"m");
+    if(side!=="m"&&side===lastSide&&now<burstUntil){burstUntil=now+700;jump(side==="l"?-10:10);return}
+    if(tapT&&now-lastTap<300&&side!=="m"&&side===lastSide){clearTimeout(tapT);tapT=null;hideOv();burstUntil=now+700;jump(side==="l"?-10:10);return}
+    lastTap=now;lastSide=side;if(tapT)clearTimeout(tapT);
+    tapT=setTimeout(function(){tapT=null;if(ov.classList.contains("show"))hideOv();else showOv()},side==="m"?0:300);
+  });
   // Drag or tap the bar. While the finger moves only the bar moves; the video jumps when it lifts.
   var dragging=false,dragT=0;
   function atX(ev){var r=sk.querySelector(".track").getBoundingClientRect();var k=Math.min(1,Math.max(0,((ev.clientX||0)-r.left)/(r.width||1)));return k*(v.duration||0)}
