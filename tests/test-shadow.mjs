@@ -371,6 +371,8 @@ check("file ids are stable and 11 characters", (() => { const src = fs.readFileS
 // ---------- lesson logic (shadow/lesson.js) ----------
 const lessonJS = require(path.join(ROOT, "shadow", "lesson.js"));
 const d = lessonJS.buildDict(DICT);
+{ const rd = t => { const tk = lessonJS.segment(t, d); return tk.map((x, j) => lessonJS.readingOf(tk, j, d)).join(" "); };
+  check("readings: 没 is méi, 只 is zhǐ (zhī after a number), 都会 is dōuhuì, 面的 is miànde", rd("没看见") === "méi kànjiàn" && rd("人只活一次").includes("zhǐ") && rd("一只猫").includes("zhī") && rd("同事都会说").includes("dōuhuì") && rd("外面的你").includes("miànde")); }
 check("lesson.js: 研究生命 covers every character", lessonJS.segment("研究生命", d).join("") === "研究生命");
 check("lesson.js: 地 after a 2-character word reads de", (() => { const t = lessonJS.segment("认真地学习", d); return lessonJS.readingOf(t, t.indexOf("地"), d) === "de"; })());
 check("lesson.js: videoId reads shorts links", lessonJS.videoId("https://www.youtube.com/shorts/" + ID) === ID);

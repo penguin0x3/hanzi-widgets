@@ -350,7 +350,19 @@ function readingOf(tokens, i, dict) {
       var previous = i > 0 ? tokens[i - 1] : "";
       return isCJKString(previous) && codePointLength(previous) >= 2 ? "de" : "dì";
     }
+    // Words alone whose usual reading is not the dictionary's first one (found by an AI check of
+    // real videos): 没 "not" is méi (mò only inside words like 淹没); 相 "each other" is xiāng;
+    // 只 "only" is zhǐ, but zhī when it counts things (一只, 这只, 几只).
+    if (token === "没") return "méi";
+    if (token === "相") return "xiāng";
+    if (token === "只") {
+      var before = i > 0 ? tokens[i - 1] : "";
+      return /[一二两三四五六七八九十百千几这那每]$|^\d+$/.test(before) ? "zhī" : "zhǐ";
+    }
   }
+  // 都会 is nearly always 都 + 会 "all can" (dōu huì), not "metropolis"; 面的 is 面 + 的, not a taxi.
+  if (token === "都会") return "dōuhuì";
+  if (token === "面的") return "miànde";
   if (dict && dict.has(token)) return dict.get(token);
   var chars = Array.from(token);
   var reading = "";
