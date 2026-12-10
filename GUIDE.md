@@ -89,6 +89,8 @@ YouTube inside the app is slow to start and waits after every jump. For a long v
 3. Without an .srt it reads the subtitles printed on the picture (slow for a long video, and only when the video shows them).
 4. The parts have no Vietnamese line (a long video is many AI calls). To translate one part, remove its line from `.vi-skip` in the Chinese Shadowing folder and run `tools/make_srt.sh`.
 
+`tools/yt_get.sh "https://www.youtube.com/watch?v=..."` does steps 1 and 2 for a YouTube video (needs `brew install yt-dlp`). If YouTube asks to sign in, name one browser profile kept for this: `YT_BROWSER="chrome:Profile 7" tools/yt_get.sh "https://..."`. Press Allow (not Always Allow) when macOS asks for the Keychain password.
+
 For your own study only: the video belongs to its maker.
 
 ## Add your own words
