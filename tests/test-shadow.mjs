@@ -312,6 +312,12 @@ check("a video with subtitles: a lesson is saved with the file name", !!vlesson 
 check("the video is copied next to the page, and the page is loaded from a file", vfiles.includes(vlesson.id + ".mp4") && vfiles.includes("practice.html") && (o.files || []).length === 1 && o.bases[0] === "file");
 check("the page plays the video file, not YouTube", o.html[0].includes('"video":"' + vlesson.id + '.mp4"') && fs.readFileSync(path.join(cache, vlesson.id + ".mp4"), "utf8") === "fake video 1");
 check("a video lesson is not listed under YouTube", !(await run({ dir, bookmark: vids, alerts: ["YouTube", -1] })).alerts[1].actions.some(a => a.startsWith("talk one")));
+{ // My videos reopens the saved lesson at the line where you stopped
+  const vp = path.join(dir, "shadow", vlesson.id + ".json");
+  const saved = JSON.parse(fs.readFileSync(vp, "utf8")); saved.last = 1; fs.writeFileSync(vp, JSON.stringify(saved));
+  const r = await run({ dir, bookmark: vids, alerts: ["My videos", "talk one"] });
+  check("My videos reopens the saved lesson at its line", r.html.length === 1 && r.html[0].includes("START_LINE=1"));
+}
 fs.writeFileSync(path.join(vids, "talk two.srt"), SRT);
 o = await run({ dir, bookmark: vids, alerts: ["My videos", "talk two"] });
 check("only the video being practised stays in the copy folder", fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 1);
