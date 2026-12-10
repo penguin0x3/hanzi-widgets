@@ -1067,7 +1067,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 p";
+const VERSION = "2026-12-10 q";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -1302,6 +1302,7 @@ async function withReadings(lesson) {
     const tokens = segment(line.w.map(w => w[0]).join(""), dict);
     line.w = tokens.map((t, j) => [t, readingOf(tokens, j, dict)]);
   }
+  delete lesson.fixH; delete lesson.fixes; // the words are new: pinyin fixes from the Mac go on again
   saveLesson(lesson);
   return lesson;
 }
@@ -1492,7 +1493,14 @@ async function myVideos() {
         try { if (full && full.file && local.fileExists(local.joinPath(VIDEO_DIR, full.file))) local.remove(local.joinPath(VIDEO_DIR, full.file)); } catch (e) {}
         fm.remove(lessonPath(r.l.id));
       }
-      if (r.v) { removeInbox(r.v.name); if (r.v.sub) removeInbox(r.v.sub); removeInbox(r.v.name.replace(VIDEO_EXT, "") + ".vi.srt"); removeInbox(r.v.name.replace(VIDEO_EXT, "") + ".pinyin.tsv"); }
+      if (r.v) {
+        removeInbox(r.v.name);
+        // Its subtitle, Vietnamese and pinyin files go too, unless another video with the same
+        // name (clip.mp4 and clip.mov) still uses them.
+        const base = r.v.name.replace(VIDEO_EXT, "");
+        const shared = inboxVideos().some(v => v.name.replace(VIDEO_EXT, "").toLowerCase() === base.toLowerCase());
+        if (!shared) { if (r.v.sub) removeInbox(r.v.sub); removeInbox(base + ".vi.srt"); removeInbox(base + ".pinyin.tsv"); }
+      }
     }
   }
 }
@@ -1516,7 +1524,8 @@ async function addVietnamese(lesson, viPath) {
   await fetchDown(viPath);
   let text = "";
   try { if (fm.fileExists(viPath)) text = fm.readString(viPath) || ""; } catch (e) {}
-  if (!text || lesson.viN === text.length) return false; // none, or this file is already in the lesson
+  const hash = text ? fileId(text) : "";
+  if (!text || lesson.viH === hash) return false; // none, or this file is already in the lesson
   const cues = viCues(text);
   if (!cues.length) return false;
   lesson.lines.forEach((line, i) => {
@@ -1525,7 +1534,8 @@ async function addVietnamese(lesson, viPath) {
     const mine = cues.filter(c => (i === 0 || c.s >= line.s - 0.05) && c.s < end);
     if (mine.length) line.vi = mine.map(c => c.words).join(" "); else delete line.vi;
   });
-  lesson.viN = text.length;
+  lesson.viH = hash;
+  delete lesson.viN; // the old mark (the length of the file)
   return true;
 }
 const viFile = video => fm.joinPath(INBOX, baseName(video).replace(VIDEO_EXT, "") + ".vi.srt");
@@ -1535,16 +1545,24 @@ const viFile = video => fm.joinPath(INBOX, baseName(video).replace(VIDEO_EXT, ""
 // model finds the lines where another reading is right (还 hái / huán). Returns true when the lesson changed.
 async function addPinyinFixes(lesson, fixPath) {
   await fetchDown(fixPath);
-  let text = "";
+  let text = null;
   try { if (fm.fileExists(fixPath)) text = fm.readString(fixPath) || ""; } catch (e) {}
-  if (!text || lesson.fixH === fileId(text)) return false; // none, or this file is already in the lesson
+  if (text === null) return false; // no file (or it is not here yet): leave the lesson as it is
+  const hash = fileId(text);
+  if (lesson.fixH === hash) return false; // this file is already in the lesson
+  // Take the last file's fixes out first, so a row removed on the Mac is removed here too.
+  for (const f of Array.isArray(lesson.fixes) ? lesson.fixes : []) {
+    const w = lesson.lines[f[0]] && lesson.lines[f[0]].w[f[1]];
+    if (w) w[1] = f[2];
+  }
+  lesson.fixes = [];
   for (const row of text.replace(/\r/g, "").split("\n")) {
     const c = row.split("\t").map(x => x.trim());
-    const line = lesson.lines[Number(c[0]) - 1];
+    const i = Number(c[0]) - 1, line = lesson.lines[i];
     if (!line || !c[1] || !c[2]) continue;
-    for (const w of line.w) if (w[0] === c[1]) w[1] = c[2];
+    line.w.forEach((w, j) => { if (w[0] === c[1]) { lesson.fixes.push([i, j, w[1]]); w[1] = c[2]; } });
   }
-  lesson.fixH = fileId(text);
+  lesson.fixH = hash;
   return true;
 }
 const fixFile = video => fm.joinPath(INBOX, baseName(video).replace(VIDEO_EXT, "") + ".pinyin.tsv");
@@ -1556,8 +1574,10 @@ async function videoLesson(video, sub, title) {
   const id = fileId(name);
   const file = id + (name.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
   // The same video added again: open its lesson where you stopped.
-  const old = await loadLesson(id);
+  let old = await loadLesson(id);
   if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) {
+    // Missing pinyin is filled in first (it makes those lines again), then the fixes go on top.
+    old = await withReadings(old);
     let changed = false;
     if (title && old.title !== title) { old.title = title; changed = true; } // the name was changed on the Mac
     // The subtitle file was changed on the Mac (a wrong character fixed): make the lines again.
@@ -1569,14 +1589,14 @@ async function videoLesson(video, sub, title) {
       if (fresh && fresh.lines.length && fresh.lines.map(lineText).join("\n") !== old.lines.map(lineText).join("\n")) {
         old.lines = fresh.lines;
         old.last = Math.min(old.last || 0, old.lines.length - 1);
-        delete old.viN; delete old.fixH;
+        delete old.viN; delete old.viH; delete old.fixH; delete old.fixes;
       }
       if (fresh) { old.subH = fileId(now); changed = true; }
     }
     if (await addVietnamese(old, viFile(video))) changed = true; // the Vietnamese came later, or was changed
     if (await addPinyinFixes(old, fixFile(video))) changed = true;
     if (changed) saveLesson(old);
-    return await withReadings(old);
+    return old;
   }
   const text = await readAny(sub);
   if (!text) { await info("Could not read the subtitles", baseName(sub) + ": " + lastError + "\n\nIt may still be coming down from iCloud. Open the Files app, wait for it, then try again."); return null; }

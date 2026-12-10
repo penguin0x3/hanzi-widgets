@@ -32,10 +32,22 @@ rm -rf "$WORK/frames"
 # Models are tried in order until one answers (SHADOW_AI, "|" between them; each is the
 # arguments of ask-agent). No ask-agent on this Mac: no Vietnamese, and the app shows the file name.
 AI="${SHADOW_AI:-opencode -m opencode-go/kimi-k3.1-pro|codex}"
+SOURCES="$DIR/.vi-source"   # file name, md5 of the .srt its Vietnamese was made from (last row wins)
+touch "$SOURCES"
 for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
   name="$(basename "$v")"; base="${v%.*}"
   [ -f "$base.srt" ] || continue
-  [ -f "$base.vi.srt" ] && continue
+  # Vietnamese is there. If the Chinese subtitles were changed after it was made, say so once:
+  # the Vietnamese is not made again by itself (that would throw away fixes made by hand).
+  if [ -f "$base.vi.srt" ]; then
+    sum="$(md5 -q "$base.srt")"
+    was="$(awk -F'\t' -v n="$name" '$1 == n { v = $2 } END { print v }' "$SOURCES")"
+    if [ "$was" != "$sum" ]; then
+      [ -n "$was" ] && echo "note: $name: the subtitles changed after the Vietnamese was made. Check $(basename "$base").vi.srt, or delete it to translate again."
+      printf '%s\t%s\n' "$name" "$sum" >> "$SOURCES"
+    fi
+    continue
+  fi
   command -v ask-agent >/dev/null 2>&1 || { echo "no ask-agent: no Vietnamese for $name"; continue; }
   ask="$(python3 "$HERE/subs/translate.py" prompt "$base.srt")"
   IFS='|' read -ra routes <<< "$AI"
@@ -45,6 +57,7 @@ for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
     run="$(ask-agent $route --no-context --timeout 600 --label "translate video" "$ask" 2>&1 | sed -n 's/^ask-agent: .* folder \(.*\)$/\1/p' | tail -1)" || true
     if [ -n "$run" ] && [ -s "$run/answer.md" ] && python3 "$HERE/subs/translate.py" apply "$base.srt" "$run/answer.md" "$base.vi.srt" > "$WORK/title.txt"; then
       cp "$WORK/title.txt" "$base.title.tmp"
+      printf '%s\t%s\n' "$name" "$(md5 -q "$base.srt")" >> "$SOURCES"
       break
     fi
     echo "   no answer from $route"
@@ -60,7 +73,13 @@ for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
   name="$(basename "$v")"; base="${v%.*}"
   [ -f "$base.srt" ] || continue
   title=""; if [ -f "$base.title.tmp" ]; then title="$(head -1 "$base.title.tmp")"; rm -f "$base.title.tmp"; fi
-  if cut -f1 "$INDEX" | grep -qxF "$name"; then continue; fi
+  if cut -f1 "$INDEX" | grep -qxF "$name"; then
+    # Already named. A title that came only now (the AI call failed last time) fills an empty one.
+    if [ -n "$title" ]; then
+      awk -F'\t' -v OFS='\t' -v n="$name" -v t="$title" '$1 == n && $4 == "" { $4 = t } { print $1, $2, $3, $4 }' "$INDEX" > "$INDEX.new" && mv "$INDEX.new" "$INDEX"
+    fi
+    continue
+  fi
   if [[ "$name" =~ ^(20[0-9]{2})([0-9]{2})([0-9]{2})[_-] ]]; then day="$((10#${BASH_REMATCH[3]}))/$((10#${BASH_REMATCH[2]}))"
   else day="$(date -r "$v" +%-d/%-m)"; fi
   secs="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$v" | cut -d. -f1)"

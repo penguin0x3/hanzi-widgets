@@ -347,8 +347,27 @@ fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
   r = await run({ dir, alerts: ["My videos", "talk one"] });
   lf = readLesson(dir, vlesson.id);
   check("a changed subtitle file makes the lines again; the line, the Vietnamese and the fixes stay", lf.lines[1].w.map(w => w[0]).join("") === "我很忙" && lf.last === 1 && lf.lines[1].vi === "Tôi rất khỏe" && lf.lines[1].w.find(w => w[0] === "很")[1] === "hén");
-  fs.writeFileSync(path.join(vids, "talk one.srt"), SRT); fs.rmSync(path.join(vids, "talk one.pinyin.tsv"));
+  fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
   r = await run({ dir, alerts: ["My videos", "talk one"] });
+  const before = readLesson(dir, vlesson.id).lines[1].w.find(w => w[0] === "很")[1];
+  fs.writeFileSync(path.join(vids, "talk one.pinyin.tsv"), "1\t你好\tníhǎo\n"); // the 很 row is gone, another came
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
+  lf = readLesson(dir, vlesson.id);
+  check("a fix row removed on the Mac is taken out of the lesson; a new row goes in", before === "hén" && lf.lines[1].w.find(w => w[0] === "很")[1] === "hěn" && lf.lines[0].w[0][1] === "níhǎo");
+  fs.writeFileSync(path.join(vids, "talk one.pinyin.tsv"), "");
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
+  check("an empty fix file clears every fix", readLesson(dir, vlesson.id).lines[0].w[0][1] === "nǐhǎo");
+  fs.rmSync(path.join(vids, "talk one.pinyin.tsv"));
+  fs.writeFileSync(path.join(vids, "talk one.vi.srt"), fs.readFileSync(path.join(vids, "talk one.vi.srt"), "utf8").replace("Tôi rất khỏe", "Tôi rất khoẻ"));
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
+  check("a Vietnamese line changed to one of the same length still goes in", readLesson(dir, vlesson.id).lines[1].vi === "Tôi rất khoẻ");
+  fs.writeFileSync(path.join(vids, "talk one.vi.srt"), fs.readFileSync(path.join(vids, "talk one.vi.srt"), "utf8").replace("Tôi rất khoẻ", "Tôi rất khỏe"));
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
+  // two videos with one name share the subtitle files: deleting one keeps them for the other
+  fs.writeFileSync(path.join(vids, "talk one.mov"), "fake video 1b");
+  r = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk one"), -1] });
+  check("deleting one of two videos with the same name keeps the shared subtitle files", fs.readdirSync(vids).filter(f => f.startsWith("talk one.")).sort().join("|").toLowerCase() !== "" && fs.existsSync(path.join(vids, "talk one.srt")) && fs.existsSync(path.join(vids, "talk one.vi.srt")) && fs.readdirSync(vids).filter(f => /^talk one\.(mp4|mov)$/i.test(f)).length === 1);
+  check("the video that is left still has its lesson and its line", fs.existsSync(path.join(vids, "talk one.MP4")) && readLesson(dir, vlesson.id).last === 1);
 }
 { // videos.tsv from the Mac names the rows: day/month, length, short title
   fs.writeFileSync(path.join(vids, "videos.tsv"), "talk one.MP4\t10/12\t103\tBroken Hat\ntalk two.mp4\t9/12\t65\t\n");
