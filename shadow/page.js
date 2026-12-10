@@ -170,7 +170,7 @@ window.__actions=[];
 var settings={showPinyin:INIT_SETTINGS.showPinyin!==false,showHanzi:INIT_SETTINGS.showHanzi!==false,showVi:INIT_SETTINGS.showVi!==false,speed:Number(INIT_SETTINGS.speed)||1,shadow:!!INIT_SETTINGS.shadow,gap:(typeof INIT_SETTINGS.gap==="number"?INIT_SETTINGS.gap:1)};
 var lines=(LESSON&&LESSON.lines)||[];
 var cur=(typeof START_LINE==="number"&&START_LINE>=0&&START_LINE<lines.length)?START_LINE:0;
-var player=null,playerReady=false,playerState=-1;
+var player=null,playerReady=false,playerState=-1,fileVideo=null;
 var mode="free",loopOn=false,endHandled=false,seekTarget=null,seekAt=0;
 var isPausing=false,pauseTimer=null,pauseInt=null,pauseAfter=null,pauseEndAt=0,pauseDur=0,pauseLine=-1;
 var lastPosAt=0,lastPosLine=-1,posTimer=null;
@@ -305,6 +305,13 @@ function handleLineEnd(){
   }
 }
 function poll(){
+  // A video file: its own paused flag is the truth. On the iPhone the events ("playing",
+  // "timeupdate") did not always reach the page, so the lines stood still while the video played.
+  if(fileVideo){
+    if(!playerReady&&fileVideo.readyState>=1)fileVideo.__ready();
+    var fs=fileVideo.ended?0:(fileVideo.paused?2:1);
+    if(fs!==playerState&&!(fs===2&&playerState===3))onPlayerState(fs);
+  }
   if(!playerReady||!player||!lines.length)return;
   if(isPausing)return;
   var t=0;try{t=player.getCurrentTime()}catch(e){return}
@@ -461,7 +468,9 @@ function onPlayerReady(){
   playerReady=true;hideBanner();
   ccOff();
   try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
-  if(lines.length&&lines[cur]){
+  // Go to the line you stopped at, unless the video already plays (you pressed play on the video
+  // itself before it was ready): then the lines follow where it is.
+  if(lines.length&&lines[cur]&&!(fileVideo&&!fileVideo.paused)){
     try{player.seekTo(lines[cur].s,true)}catch(e){}
     try{player.pauseVideo()}catch(e){}
   }
@@ -480,7 +489,7 @@ function onPlayerState(state){
 function startFilePlayer(src){
   var box=$("player");var v=document.createElement("video");
   v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.controls=true;v.preload="auto";v.src=src;
-  box.parentNode.replaceChild(v,box);v.id="player";
+  box.parentNode.replaceChild(v,box);v.id="player";fileVideo=v;
   player={
     seekTo:function(t){try{v.currentTime=Number(t)||0}catch(e){}},
     playVideo:function(){var p=v.play();if(p&&p.catch)p.catch(function(){})},
@@ -495,9 +504,14 @@ function startFilePlayer(src){
   v.addEventListener("loadedmetadata",function(){
     // The box takes the shape of the video; a tall video gets a third of the screen.
     if(v.videoWidth&&v.videoHeight){var ar=v.videoWidth/v.videoHeight,r=document.documentElement.style;r.setProperty("--ar",String(ar));if(ar<1)r.setProperty("--ph","34vh")}
-    if(!ready){ready=true;onPlayerReady()}
+    readyNow();
   });
-  v.addEventListener("playing",function(){onPlayerState(1)});
+  // iOS ignores preload, so "loadedmetadata" can come only after the first tap on play. Before
+  // this the page was not "ready" and did not follow the video at all.
+  function readyNow(){if(!ready){ready=true;onPlayerReady()}}
+  v.__ready=readyNow;
+  v.addEventListener("canplay",readyNow);
+  v.addEventListener("playing",function(){readyNow();onPlayerState(1)});
   v.addEventListener("pause",function(){onPlayerState(2)});
   v.addEventListener("waiting",function(){onPlayerState(3)});
   // iOS does not always send "playing" again after "waiting" (or after a tap on the video's own
