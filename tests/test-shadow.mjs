@@ -53,6 +53,7 @@ async function run(opts) {
   class WebView {
     async loadURL(u) { out.urls.push(u); }
     async loadHTML(h, base) { out.html.push(h); out.bases.push(base); }
+    async loadFile(p) { out.files = (out.files || []).concat(p); out.html.push(fs.readFileSync(p, "utf8")); out.bases.push("file"); }
     async evaluateJavaScript(js, cb) {
       out.js.push(js);
       if (cb) { // the caption script
@@ -80,6 +81,8 @@ async function run(opts) {
     readString: p => fs.readFileSync(str(p), "utf8"), writeString: (p, s) => fs.writeFileSync(p, s),
     modificationDate: p => fs.statSync(p).mtime, createDirectory: p => fs.mkdirSync(p, { recursive: true }),
     listContents: p => fs.readdirSync(p), remove: p => fs.rmSync(p),
+    copy: (a, b) => fs.copyFileSync(str(a), str(b)),
+    bookmarkExists: n => !!opts.bookmark && n === "Chinese Shadowing", bookmarkedPath: () => opts.bookmark,
   };
   const env = {
     FileManager: { iCloud: () => icloud, local: () => icloud },
@@ -192,7 +195,7 @@ check("cancel the link: no lesson, no page", o.html.length === 0);
 // ---------- library ----------
 o = await run({ dir, alerts: [-1] });
 const lib = o.alerts[0];
-check("no link: the library lists the lessons", lib.title === "Chinese Shadowing" && lib.actions[0] === "Starter videos (HSK 1-3)" && lib.actions[1] === "Paste YouTube link" && lib.actions.some(a => a.startsWith("my video")) && lib.actions.includes("Delete a lesson"));
+check("no link: the library lists the lessons", lib.title === "Chinese Shadowing" && lib.actions[0] === "My videos (OneDrive)" && lib.actions[1] === "Starter videos (HSK 1-3)" && lib.actions[2] === "Paste YouTube link" && lib.actions.some(a => a.startsWith("my video")) && lib.actions.includes("Delete a lesson"));
 check("the library shows the version", /Version \d{4}-\d\d-\d\d/.test(lib.message));
 o = await run({ dir, alerts: [a => a.actions.findIndex(x => x.startsWith("my video"))] });
 check("pick a lesson: it opens", o.html.length === 1);
@@ -281,6 +284,37 @@ L = readLesson(dir, "OLDLESSON01");
 check("an old lesson is made again when opened, and keeps its line", L.v === 2 && L.lines[0].w.map(w => w[0]).join("|") === "今天" && L.last === 1 && o.urls.length === 0 && o.html.length === 1);
 check("lesson.js: a name before the video's pinyin is kept", lessonJS0.cleanChineseLine("我 是 Luna\nwǒ shì Luna") === "我是 Luna" && lessonJS0.cleanChineseLine("欢 迎 来 到 XiaoguaChinese huān yíng lái dào XiaoguaChinese") === "欢迎来到 XiaoguaChinese");
 check("lesson.js: English words in a Chinese line are kept", lessonJS0.cleanChineseLine("我喜欢 Harry Potter。") === "我喜欢 Harry Potter。");
+
+// ---------- my videos (OneDrive folder through a File Bookmark) ----------
+dir = newDir();
+fs.writeFileSync(path.join(dir, "dict.txt"), DICT);
+o = await run({ dir, alerts: ["My videos", -1] });
+check("my videos with no bookmark: says how to set it up", o.alerts[1].title === "Set up the video folder once" && o.html.length === 0);
+const vids = path.join(dir, "onedrive");
+fs.mkdirSync(vids);
+fs.writeFileSync(path.join(vids, "talk one.MP4"), "fake video 1");
+fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
+fs.writeFileSync(path.join(vids, "talk two.mp4"), "fake video 2");
+fs.writeFileSync(path.join(vids, "notes.txt"), "x");
+o = await run({ dir, bookmark: vids, alerts: ["My videos", -1] });
+check("my videos: lists the videos, marks the one without subtitles", o.alerts[1].actions.length === 2 && o.alerts[1].actions[0] === "talk one" && o.alerts[1].actions[1] === "talk two  (no subtitles yet)");
+o = await run({ dir, bookmark: vids, alerts: ["My videos", "talk two", -1] });
+check("a video without subtitles: says to make them first, opens nothing", o.alerts[2].title === "No subtitles yet" && o.html.length === 0);
+o = await run({ dir, bookmark: vids, alerts: ["My videos", "talk one"] });
+const cache = path.join(dir, "shadow-video");
+const vfiles = fs.existsSync(cache) ? fs.readdirSync(cache) : [];
+const vlesson = fs.readdirSync(path.join(dir, "shadow")).filter(f => /^v.{10}\.json$/.test(f)).map(f => JSON.parse(fs.readFileSync(path.join(dir, "shadow", f), "utf8")))[0];
+check("a video with subtitles: a lesson is saved with the file name", !!vlesson && vlesson.source === "video" && vlesson.file === "talk one.MP4" && vlesson.lines.length === 2);
+check("the video is copied next to the page, and the page is loaded from a file", vfiles.includes(vlesson.id + ".mp4") && vfiles.includes("practice.html") && (o.files || []).length === 1 && o.bases[0] === "file");
+check("the page plays the video file, not YouTube", o.html[0].includes('"video":"' + vlesson.id + '.mp4"') && fs.readFileSync(path.join(cache, vlesson.id + ".mp4"), "utf8") === "fake video 1");
+check("the lesson is in the library", (await run({ dir, bookmark: vids, alerts: [-1] })).alerts[0].actions.some(a => a.startsWith("talk one")));
+fs.writeFileSync(path.join(vids, "talk two.srt"), SRT);
+o = await run({ dir, bookmark: vids, alerts: ["My videos", "talk two"] });
+check("only the video being practised stays in the copy folder", fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 1);
+fs.rmSync(path.join(vids, "talk one.MP4"));
+o = await run({ dir, bookmark: vids, alerts: [a => a.actions.findIndex(x => x.startsWith("talk one")), -1] });
+check("the video file was removed: says so, no page", o.alerts.some(a => a.title === "Video not found") && o.html.length === 0);
+check("file ids are stable and 11 characters", (() => { const src = fs.readFileSync(path.join(ROOT, "shadow", "main.js"), "utf8"); const f = new Function(src.match(/function fileId\(name\) \{[\s\S]*?\n\}/)[0] + "; return fileId;")(); return f("a.mp4") === f("a.mp4") && f("a.mp4") !== f("b.mp4") && /^[A-Za-z0-9]{11}$/.test(f("talk one.MP4")); })());
 
 // ---------- lesson logic (shadow/lesson.js) ----------
 const lessonJS = require(path.join(ROOT, "shadow", "lesson.js"));

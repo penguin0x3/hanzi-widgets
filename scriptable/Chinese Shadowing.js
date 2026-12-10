@@ -557,7 +557,7 @@ body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","P
 /* The video always takes the top 30% of the screen (below the status bar) and never changes size. */
 #top{position:fixed;top:0;left:0;right:0;z-index:30;height:calc(env(safe-area-inset-top) + 30vh);padding-top:env(safe-area-inset-top);background:#000}
 #playerWrap,#playerWrap .ratio{width:100%;height:100%;background:#000}
-#playerWrap iframe{width:100%;height:100%;display:block;border:0}
+#playerWrap iframe,#playerWrap video{width:100%;height:100%;display:block;border:0;object-fit:contain;background:#000}
 #title{font-size:13px;font-weight:600;line-height:1.3;color:${t.muted};padding:0 4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #banner{display:none;position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 30vh);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
@@ -928,30 +928,56 @@ window.setWord=function(lineIdx,wordIndex,pinyin){
 };
 // YouTube's own captions would repeat the lines below (or show a translation): turn them off.
 function ccOff(){if(!player)return;try{player.setOption("captions","track",{})}catch(e){}try{player.unloadModule("captions")}catch(e){}try{player.unloadModule("cc")}catch(e){}}
+function onPlayerReady(){
+  playerReady=true;
+  ccOff();
+  try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
+  if(lines.length&&lines[cur]){
+    try{player.seekTo(lines[cur].s,true)}catch(e){}
+    try{player.pauseVideo()}catch(e){}
+  }
+  setCurrent(cur,{instant:true,forcePos:true});syncButtons();
+}
+function onPlayerState(state){
+  playerState=state;
+  if(state===1&&!window.__ccOff){window.__ccOff=true;ccOff();setTimeout(ccOff,1500)}
+  syncButtons();
+}
+// A video file next to the page (from the OneDrive folder): the HTML5 player, with the same
+// small set of calls the page uses on the YouTube player.
+function startFilePlayer(src){
+  var box=$("player");var v=document.createElement("video");
+  v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.controls=true;v.preload="auto";v.src=src;
+  box.parentNode.replaceChild(v,box);v.id="player";
+  player={
+    seekTo:function(t){try{v.currentTime=Number(t)||0}catch(e){}},
+    playVideo:function(){var p=v.play();if(p&&p.catch)p.catch(function(){})},
+    pauseVideo:function(){v.pause()},
+    getCurrentTime:function(){return v.currentTime||0},
+    getPlayerState:function(){return playerState},
+    setPlaybackRate:function(r){v.playbackRate=Number(r)||1},
+    getPlaybackRate:function(){return v.playbackRate},
+    setOption:function(){},unloadModule:function(){}
+  };
+  var ready=false;
+  v.addEventListener("loadedmetadata",function(){if(!ready){ready=true;onPlayerReady()}});
+  v.addEventListener("playing",function(){onPlayerState(1)});
+  v.addEventListener("pause",function(){onPlayerState(2)});
+  v.addEventListener("waiting",function(){onPlayerState(3)});
+  v.addEventListener("ended",function(){onPlayerState(0)});
+  v.addEventListener("error",function(){var b=$("banner");if(b){b.textContent="The video file can't play here.";b.classList.add("show")}});
+}
 window.onYouTubeIframeAPIReady=function(){
   try{
     player=new YT.Player("player",{
       videoId:String(LESSON.id||""),
       playerVars:{playsinline:1,controls:1,rel:0,cc_load_policy:0,iv_load_policy:3,modestbranding:1},
       events:{
-        onReady:function(){
-          playerReady=true;
-          ccOff()
-          try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
-          if(lines.length&&lines[cur]){
-            try{player.seekTo(lines[cur].s,true)}catch(e){}
-            try{player.pauseVideo()}catch(e){}
-          }
-          setCurrent(cur,{instant:true,forcePos:true});syncButtons();
-        },
+        onReady:onPlayerReady,
         onError:function(e){
           var b=$("banner");if(b){b.textContent="Video can't play here (error "+(e&&typeof e.data!=="undefined"?e.data:"?")+")";b.classList.add("show")}
         },
-        onStateChange:function(e){
-          playerState=e.data;
-          if(e.data===1&&!window.__ccOff){window.__ccOff=true;ccOff();setTimeout(ccOff,1500)}
-          syncButtons();
-        }
+        onStateChange:function(e){onPlayerState(e.data)}
       }
     });
   }catch(err){
@@ -959,10 +985,13 @@ window.onYouTubeIframeAPIReady=function(){
   }
 };
 function noVideo(){var b=$("banner");if(b&&!playerReady){b.textContent="The video can't load (no internet?). The lines and the dictionary still work.";b.classList.add("show")}}
+if(LESSON.video){startFilePlayer(String(LESSON.video))}
+else{
 setTimeout(noVideo,12000);
 (function loadYT(){
   var tag=document.createElement("script");tag.onerror=noVideo;tag.src="https://www.youtube.com/iframe_api";var first=document.getElementsByTagName("script")[0];if(first&&first.parentNode)first.parentNode.insertBefore(tag,first);else document.head.appendChild(tag);
 })();
+}
 // Every card has the same height. A long line gets smaller text (down to 15 px) so it still fits.
 function fitLines(){
   var ws=document.querySelectorAll(".line .words");
@@ -1210,6 +1239,7 @@ async function withReadings(lesson) {
       const fresh = makeLesson({ id: lesson.id, title: lesson.title, source: lesson.source, track: lesson.track, lines: text }, dict, new Date());
       if (fresh.lines.length) {
         fresh.created = lesson.created || fresh.created;
+        if (lesson.file) fresh.file = lesson.file;
         fresh.last = Math.min(lesson.last || 0, fresh.lines.length - 1);
         saveLesson(fresh);
         return fresh;
@@ -1269,6 +1299,92 @@ async function importSubtitles(path, id) {
   const lesson = makeLesson({ id, title, source: "file", track: null, lines }, await getDictMap(), new Date());
   saveLesson(lesson);
   return lesson;
+}
+
+// ---------- my videos (a OneDrive folder, through Scriptable's File Bookmarks) ----------
+// The folder holds videos (.mp4 / .mov) and, next to each, a subtitle file with the same name
+// (.srt or .vtt), made on the Mac with tools/make_srt.sh.
+const VIDEO_BOOKMARK = "Chinese Shadowing";
+const VIDEO_EXT = /\.(mp4|mov|m4v)$/i;
+const local = FileManager.local();
+
+function videoFolder() {
+  try { if (local.bookmarkExists(VIDEO_BOOKMARK)) return local.bookmarkedPath(VIDEO_BOOKMARK); } catch (e) {}
+  return null;
+}
+// A stable 11-character id from the file name, so the lesson keeps its place.
+function fileId(name) {
+  let h1 = 0x811c9dc5, h2 = 0x1505;
+  for (const ch of name) { const c = ch.codePointAt(0); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 33) + c) >>> 0; }
+  return ("v" + h1.toString(36) + h2.toString(36) + "0000000000").slice(0, 11);
+}
+function subtitleFor(dir, name) {
+  const base = name.replace(VIDEO_EXT, "");
+  for (const ext of [".srt", ".vtt", ".SRT", ".VTT"]) {
+    const p = local.joinPath(dir, base + ext);
+    if (local.fileExists(p)) return p;
+  }
+  return null;
+}
+async function myVideos() {
+  const dir = videoFolder();
+  if (!dir) {
+    await info("Set up the video folder once", "In Scriptable: Settings > File Bookmarks > Add Bookmark > pick the OneDrive folder \"Chinese Shadowing\", and name the bookmark: " + VIDEO_BOOKMARK);
+    return null;
+  }
+  let names = [];
+  try { names = local.listContents(dir).filter(n => VIDEO_EXT.test(n)).sort(); } catch (e) {}
+  if (!names.length) { await info("No videos yet", "Put Red Note videos in the OneDrive folder \"Chinese Shadowing\". Then make the subtitles on the Mac."); return null; }
+  const a = new Alert();
+  a.title = "My videos";
+  a.message = "Videos in OneDrive > Chinese Shadowing.";
+  const items = names.map(n => ({ name: n, sub: subtitleFor(dir, n) }));
+  for (const v of items) a.addAction(v.name.replace(VIDEO_EXT, "") + (v.sub ? "" : "  (no subtitles yet)"));
+  a.addCancelAction("Back");
+  const i = await a.presentSheet();
+  if (i < 0) return null;
+  return await openMyVideo(dir, items[i].name, items[i].sub);
+}
+async function openMyVideo(dir, name, sub) {
+  const id = fileId(name);
+  const old = await loadLesson(id);
+  if (old) return await withReadings(old);
+  if (!sub) { await info("No subtitles yet", "Make them on the Mac first (tools/make_srt.sh). The .srt file goes next to the video with the same name."); return null; }
+  let text = null;
+  try { text = local.readString(sub); } catch (e) {}
+  if (!text) { await info("Could not read the subtitles", "Open the folder in the Files app once (so OneDrive downloads it), then try again."); return null; }
+  const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
+  if (!lines.length) { await info("No lines found", "The subtitle file next to the video is empty or not .srt / .vtt."); return null; }
+  await warnNoDict();
+  const lesson = makeLesson({ id, title: name.replace(VIDEO_EXT, ""), source: "video", track: null, lines }, await getDictMap(), new Date());
+  lesson.file = name;
+  saveLesson(lesson);
+  return lesson;
+}
+// The page can only play a file that sits next to it, so the video is copied to Scriptable's own
+// folder (only the one being practised is kept there). Returns the page file to load, or null.
+async function videoPage(lesson, html) {
+  const dir = videoFolder();
+  const src = dir && lesson.file ? local.joinPath(dir, lesson.file) : null;
+  if (!src || !local.fileExists(src)) {
+    await info("Video not found", "\"" + (lesson.file || lesson.title) + "\" is not in the OneDrive folder any more.");
+    return null;
+  }
+  const cache = local.joinPath(local.documentsDirectory(), "shadow-video");
+  if (!local.fileExists(cache)) local.createDirectory(cache, true);
+  const ext = (lesson.file.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
+  const copy = local.joinPath(cache, lesson.id + ext);
+  try {
+    for (const n of local.listContents(cache)) if (VIDEO_EXT.test(n) && n !== lesson.id + ext) local.remove(local.joinPath(cache, n));
+    if (local.fileExists(copy) && local.fileSize(copy) !== local.fileSize(src)) local.remove(copy);
+    if (!local.fileExists(copy)) local.copy(src, copy);
+  } catch (e) {
+    await info("Could not open the video", "Open the folder in the Files app once (so OneDrive downloads the video), then try again.");
+    return null;
+  }
+  const page = local.joinPath(cache, "practice.html");
+  local.writeString(page, html);
+  return page;
 }
 
 // ---------- the practice page ----------
@@ -1335,7 +1451,14 @@ async function practice(lesson, settings, theme) {
     busy = busy.then(() => handle(a)).catch(e => console.log("action failed: " + e));
     return false;
   };
-  await wv.loadHTML(practiceHTML(lesson, settings, theme), PAGE_BASE);
+  if (lesson.source === "video") {
+    const ext = ((lesson.file || "").match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
+    const page = await videoPage(lesson, practiceHTML(Object.assign({}, lesson, { video: lesson.id + ext }), settings, theme));
+    if (!page) return;
+    await wv.loadFile(page);
+  } else {
+    await wv.loadHTML(practiceHTML(lesson, settings, theme), PAGE_BASE);
+  }
   await wv.present(true);
   await busy;
 }
@@ -1384,6 +1507,7 @@ async function library() {
   const a = new Alert();
   a.title = "Chinese Shadowing";
   a.message = (lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.") + "\nVersion " + VERSION;
+  a.addAction("My videos (OneDrive)");
   a.addAction("Starter videos (HSK 1-3)");
   a.addAction("Paste YouTube link");
   a.addAction("Import .srt / .vtt file");
@@ -1392,13 +1516,14 @@ async function library() {
   a.addCancelAction("Close");
   const i = await a.presentSheet();
   if (i < 0) return null;
-  if (i === 0) return await starters();
-  if (i === 1) {
+  if (i === 0) return await myVideos();
+  if (i === 1) return await starters();
+  if (i === 2) {
     const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
     return id ? await openVideo(id) : null;
   }
-  if (i === 2) return await importSubtitles(null, null);
-  if (i - 3 < lessons.length) return await withReadings(await loadLesson(lessons[i - 3].id));
+  if (i === 3) return await importSubtitles(null, null);
+  if (i - 4 < lessons.length) return await withReadings(await loadLesson(lessons[i - 4].id));
   const d = new Alert();
   d.title = "Delete which lesson?";
   lessons.forEach(l => d.addDestructiveAction(l.title));

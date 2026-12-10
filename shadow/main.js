@@ -227,6 +227,7 @@ async function withReadings(lesson) {
       const fresh = makeLesson({ id: lesson.id, title: lesson.title, source: lesson.source, track: lesson.track, lines: text }, dict, new Date());
       if (fresh.lines.length) {
         fresh.created = lesson.created || fresh.created;
+        if (lesson.file) fresh.file = lesson.file;
         fresh.last = Math.min(lesson.last || 0, fresh.lines.length - 1);
         saveLesson(fresh);
         return fresh;
@@ -286,6 +287,92 @@ async function importSubtitles(path, id) {
   const lesson = makeLesson({ id, title, source: "file", track: null, lines }, await getDictMap(), new Date());
   saveLesson(lesson);
   return lesson;
+}
+
+// ---------- my videos (a OneDrive folder, through Scriptable's File Bookmarks) ----------
+// The folder holds videos (.mp4 / .mov) and, next to each, a subtitle file with the same name
+// (.srt or .vtt), made on the Mac with tools/make_srt.sh.
+const VIDEO_BOOKMARK = "Chinese Shadowing";
+const VIDEO_EXT = /\.(mp4|mov|m4v)$/i;
+const local = FileManager.local();
+
+function videoFolder() {
+  try { if (local.bookmarkExists(VIDEO_BOOKMARK)) return local.bookmarkedPath(VIDEO_BOOKMARK); } catch (e) {}
+  return null;
+}
+// A stable 11-character id from the file name, so the lesson keeps its place.
+function fileId(name) {
+  let h1 = 0x811c9dc5, h2 = 0x1505;
+  for (const ch of name) { const c = ch.codePointAt(0); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 33) + c) >>> 0; }
+  return ("v" + h1.toString(36) + h2.toString(36) + "0000000000").slice(0, 11);
+}
+function subtitleFor(dir, name) {
+  const base = name.replace(VIDEO_EXT, "");
+  for (const ext of [".srt", ".vtt", ".SRT", ".VTT"]) {
+    const p = local.joinPath(dir, base + ext);
+    if (local.fileExists(p)) return p;
+  }
+  return null;
+}
+async function myVideos() {
+  const dir = videoFolder();
+  if (!dir) {
+    await info("Set up the video folder once", "In Scriptable: Settings > File Bookmarks > Add Bookmark > pick the OneDrive folder \"Chinese Shadowing\", and name the bookmark: " + VIDEO_BOOKMARK);
+    return null;
+  }
+  let names = [];
+  try { names = local.listContents(dir).filter(n => VIDEO_EXT.test(n)).sort(); } catch (e) {}
+  if (!names.length) { await info("No videos yet", "Put Red Note videos in the OneDrive folder \"Chinese Shadowing\". Then make the subtitles on the Mac."); return null; }
+  const a = new Alert();
+  a.title = "My videos";
+  a.message = "Videos in OneDrive > Chinese Shadowing.";
+  const items = names.map(n => ({ name: n, sub: subtitleFor(dir, n) }));
+  for (const v of items) a.addAction(v.name.replace(VIDEO_EXT, "") + (v.sub ? "" : "  (no subtitles yet)"));
+  a.addCancelAction("Back");
+  const i = await a.presentSheet();
+  if (i < 0) return null;
+  return await openMyVideo(dir, items[i].name, items[i].sub);
+}
+async function openMyVideo(dir, name, sub) {
+  const id = fileId(name);
+  const old = await loadLesson(id);
+  if (old) return await withReadings(old);
+  if (!sub) { await info("No subtitles yet", "Make them on the Mac first (tools/make_srt.sh). The .srt file goes next to the video with the same name."); return null; }
+  let text = null;
+  try { text = local.readString(sub); } catch (e) {}
+  if (!text) { await info("Could not read the subtitles", "Open the folder in the Files app once (so OneDrive downloads it), then try again."); return null; }
+  const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
+  if (!lines.length) { await info("No lines found", "The subtitle file next to the video is empty or not .srt / .vtt."); return null; }
+  await warnNoDict();
+  const lesson = makeLesson({ id, title: name.replace(VIDEO_EXT, ""), source: "video", track: null, lines }, await getDictMap(), new Date());
+  lesson.file = name;
+  saveLesson(lesson);
+  return lesson;
+}
+// The page can only play a file that sits next to it, so the video is copied to Scriptable's own
+// folder (only the one being practised is kept there). Returns the page file to load, or null.
+async function videoPage(lesson, html) {
+  const dir = videoFolder();
+  const src = dir && lesson.file ? local.joinPath(dir, lesson.file) : null;
+  if (!src || !local.fileExists(src)) {
+    await info("Video not found", "\"" + (lesson.file || lesson.title) + "\" is not in the OneDrive folder any more.");
+    return null;
+  }
+  const cache = local.joinPath(local.documentsDirectory(), "shadow-video");
+  if (!local.fileExists(cache)) local.createDirectory(cache, true);
+  const ext = (lesson.file.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
+  const copy = local.joinPath(cache, lesson.id + ext);
+  try {
+    for (const n of local.listContents(cache)) if (VIDEO_EXT.test(n) && n !== lesson.id + ext) local.remove(local.joinPath(cache, n));
+    if (local.fileExists(copy) && local.fileSize(copy) !== local.fileSize(src)) local.remove(copy);
+    if (!local.fileExists(copy)) local.copy(src, copy);
+  } catch (e) {
+    await info("Could not open the video", "Open the folder in the Files app once (so OneDrive downloads the video), then try again.");
+    return null;
+  }
+  const page = local.joinPath(cache, "practice.html");
+  local.writeString(page, html);
+  return page;
 }
 
 // ---------- the practice page ----------
@@ -352,7 +439,14 @@ async function practice(lesson, settings, theme) {
     busy = busy.then(() => handle(a)).catch(e => console.log("action failed: " + e));
     return false;
   };
-  await wv.loadHTML(practiceHTML(lesson, settings, theme), PAGE_BASE);
+  if (lesson.source === "video") {
+    const ext = ((lesson.file || "").match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
+    const page = await videoPage(lesson, practiceHTML(Object.assign({}, lesson, { video: lesson.id + ext }), settings, theme));
+    if (!page) return;
+    await wv.loadFile(page);
+  } else {
+    await wv.loadHTML(practiceHTML(lesson, settings, theme), PAGE_BASE);
+  }
   await wv.present(true);
   await busy;
 }
@@ -401,6 +495,7 @@ async function library() {
   const a = new Alert();
   a.title = "Chinese Shadowing";
   a.message = (lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.") + "\nVersion " + VERSION;
+  a.addAction("My videos (OneDrive)");
   a.addAction("Starter videos (HSK 1-3)");
   a.addAction("Paste YouTube link");
   a.addAction("Import .srt / .vtt file");
@@ -409,13 +504,14 @@ async function library() {
   a.addCancelAction("Close");
   const i = await a.presentSheet();
   if (i < 0) return null;
-  if (i === 0) return await starters();
-  if (i === 1) {
+  if (i === 0) return await myVideos();
+  if (i === 1) return await starters();
+  if (i === 2) {
     const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
     return id ? await openVideo(id) : null;
   }
-  if (i === 2) return await importSubtitles(null, null);
-  if (i - 3 < lessons.length) return await withReadings(await loadLesson(lessons[i - 3].id));
+  if (i === 3) return await importSubtitles(null, null);
+  if (i - 4 < lessons.length) return await withReadings(await loadLesson(lessons[i - 4].id));
   const d = new Alert();
   d.title = "Delete which lesson?";
   lessons.forEach(l => d.addDestructiveAction(l.title));

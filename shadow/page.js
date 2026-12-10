@@ -63,7 +63,7 @@ body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","P
 /* The video always takes the top 30% of the screen (below the status bar) and never changes size. */
 #top{position:fixed;top:0;left:0;right:0;z-index:30;height:calc(env(safe-area-inset-top) + 30vh);padding-top:env(safe-area-inset-top);background:#000}
 #playerWrap,#playerWrap .ratio{width:100%;height:100%;background:#000}
-#playerWrap iframe{width:100%;height:100%;display:block;border:0}
+#playerWrap iframe,#playerWrap video{width:100%;height:100%;display:block;border:0;object-fit:contain;background:#000}
 #title{font-size:13px;font-weight:600;line-height:1.3;color:${t.muted};padding:0 4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #banner{display:none;position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 30vh);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
@@ -434,30 +434,56 @@ window.setWord=function(lineIdx,wordIndex,pinyin){
 };
 // YouTube's own captions would repeat the lines below (or show a translation): turn them off.
 function ccOff(){if(!player)return;try{player.setOption("captions","track",{})}catch(e){}try{player.unloadModule("captions")}catch(e){}try{player.unloadModule("cc")}catch(e){}}
+function onPlayerReady(){
+  playerReady=true;
+  ccOff();
+  try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
+  if(lines.length&&lines[cur]){
+    try{player.seekTo(lines[cur].s,true)}catch(e){}
+    try{player.pauseVideo()}catch(e){}
+  }
+  setCurrent(cur,{instant:true,forcePos:true});syncButtons();
+}
+function onPlayerState(state){
+  playerState=state;
+  if(state===1&&!window.__ccOff){window.__ccOff=true;ccOff();setTimeout(ccOff,1500)}
+  syncButtons();
+}
+// A video file next to the page (from the OneDrive folder): the HTML5 player, with the same
+// small set of calls the page uses on the YouTube player.
+function startFilePlayer(src){
+  var box=$("player");var v=document.createElement("video");
+  v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.controls=true;v.preload="auto";v.src=src;
+  box.parentNode.replaceChild(v,box);v.id="player";
+  player={
+    seekTo:function(t){try{v.currentTime=Number(t)||0}catch(e){}},
+    playVideo:function(){var p=v.play();if(p&&p.catch)p.catch(function(){})},
+    pauseVideo:function(){v.pause()},
+    getCurrentTime:function(){return v.currentTime||0},
+    getPlayerState:function(){return playerState},
+    setPlaybackRate:function(r){v.playbackRate=Number(r)||1},
+    getPlaybackRate:function(){return v.playbackRate},
+    setOption:function(){},unloadModule:function(){}
+  };
+  var ready=false;
+  v.addEventListener("loadedmetadata",function(){if(!ready){ready=true;onPlayerReady()}});
+  v.addEventListener("playing",function(){onPlayerState(1)});
+  v.addEventListener("pause",function(){onPlayerState(2)});
+  v.addEventListener("waiting",function(){onPlayerState(3)});
+  v.addEventListener("ended",function(){onPlayerState(0)});
+  v.addEventListener("error",function(){var b=$("banner");if(b){b.textContent="The video file can't play here.";b.classList.add("show")}});
+}
 window.onYouTubeIframeAPIReady=function(){
   try{
     player=new YT.Player("player",{
       videoId:String(LESSON.id||""),
       playerVars:{playsinline:1,controls:1,rel:0,cc_load_policy:0,iv_load_policy:3,modestbranding:1},
       events:{
-        onReady:function(){
-          playerReady=true;
-          ccOff()
-          try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
-          if(lines.length&&lines[cur]){
-            try{player.seekTo(lines[cur].s,true)}catch(e){}
-            try{player.pauseVideo()}catch(e){}
-          }
-          setCurrent(cur,{instant:true,forcePos:true});syncButtons();
-        },
+        onReady:onPlayerReady,
         onError:function(e){
           var b=$("banner");if(b){b.textContent="Video can't play here (error "+(e&&typeof e.data!=="undefined"?e.data:"?")+")";b.classList.add("show")}
         },
-        onStateChange:function(e){
-          playerState=e.data;
-          if(e.data===1&&!window.__ccOff){window.__ccOff=true;ccOff();setTimeout(ccOff,1500)}
-          syncButtons();
-        }
+        onStateChange:function(e){onPlayerState(e.data)}
       }
     });
   }catch(err){
@@ -465,10 +491,13 @@ window.onYouTubeIframeAPIReady=function(){
   }
 };
 function noVideo(){var b=$("banner");if(b&&!playerReady){b.textContent="The video can't load (no internet?). The lines and the dictionary still work.";b.classList.add("show")}}
+if(LESSON.video){startFilePlayer(String(LESSON.video))}
+else{
 setTimeout(noVideo,12000);
 (function loadYT(){
   var tag=document.createElement("script");tag.onerror=noVideo;tag.src="https://www.youtube.com/iframe_api";var first=document.getElementsByTagName("script")[0];if(first&&first.parentNode)first.parentNode.insertBefore(tag,first);else document.head.appendChild(tag);
 })();
+}
 // Every card has the same height. A long line gets smaller text (down to 15 px) so it still fits.
 function fitLines(){
   var ws=document.querySelectorAll(".line .words");
