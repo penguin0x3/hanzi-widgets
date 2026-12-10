@@ -66,7 +66,7 @@ Run **Chinese Shadowing**. The first screen has two buttons: **YouTube** and **M
 **My videos: your own saved videos, offline (for example from Red Note)**
 1. Save a video from Red Note and put it in OneDrive > **Chinese Shadowing** (on the Mac).
 2. On the Mac, run `tools/make_srt.sh`. It reads the subtitles printed on the video and writes an .srt with the same name next to it. Then it copies the video and the .srt to iCloud Drive > Scriptable > **Chinese Shadowing**.
-3. On the iPhone, tap **My videos**. Every video in that iCloud folder is in the list. Tap one: it opens. No file picker. (Why iCloud: on the iPhone a script can only read Scriptable's own folder. Files of OneDrive or Google Drive need the file picker, and that did not work.)
+3. On the iPhone, tap **My videos**. Every video in that iCloud folder is in the list. A row reads **day/month · length · short title**, for example `10/12 · 4:37 · Balancing Money And Values`. The script makes these names (the title comes from an AI model reading the first subtitle lines) and keeps them in `videos.tsv` in the OneDrive folder; change a title there and run the script again to rename. Tap one: it opens. No file picker. (Why iCloud: on the iPhone a script can only read Scriptable's own folder. Files of OneDrive or Google Drive need the file picker, and that did not work.)
 4. The first time, the video is copied to Scriptable's folder on the iPhone, so it plays offline and opens at the line where you stopped. **Delete a video** removes the lesson, that copy and the iCloud files (each video is about 10 to 15 MB). The one in OneDrive stays, and `make_srt.sh` does not send it again.
 
 **YouTube**

@@ -27,11 +27,38 @@ for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
 done
 rm -rf "$WORK/frames"
 
+# The name of each video in the app: "day/month · length · short English title".
+# Kept in videos.tsv (file name, day/month, seconds, title; tabs between). You can edit the titles.
+# The day is in the file name when it starts with yyyymmdd (a phone upload), else the file's date.
+# The title comes from another AI model through ask-agent when that is on this Mac; if not, it
+# stays empty and the app shows the file name.
+INDEX="$DIR/videos.tsv"
+touch "$INDEX"
+for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
+  name="$(basename "$v")"; base="${v%.*}"
+  [ -f "$base.srt" ] || continue
+  if cut -f1 "$INDEX" | grep -qxF "$name"; then continue; fi
+  if [[ "$name" =~ ^(20[0-9]{2})([0-9]{2})([0-9]{2})[_-] ]]; then day="$((10#${BASH_REMATCH[3]}))/$((10#${BASH_REMATCH[2]}))"
+  else day="$(date -r "$v" +%-d/%-m)"; fi
+  secs="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$v" | cut -d. -f1)"
+  title=""
+  if command -v ask-agent >/dev/null 2>&1; then
+    lines="$(grep -v -e '^[0-9]*$' -e '-->' "$base.srt" | grep . | head -20 | tr '\n' ' ')"
+    run="$(ask-agent codex --no-context --timeout 120 --label "video title" "Give a short English title (2 to 4 words, Title Case, no quotes, no punctuation) for a Chinese video that starts with these subtitle lines. Print only the title on one line, nothing else. Do not run commands or write files.
+
+$lines" 2>&1 | sed -n 's/^ask-agent: .* folder \(.*\)$/\1/p' | tail -1)" || true
+    if [ -n "$run" ] && [ -f "$run/answer.md" ]; then title="$(grep . "$run/answer.md" | tail -1 | tr -d '\t"' | cut -c1-40 || true)"; fi
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$name" "$day" "${secs:-0}" "$title" >> "$INDEX"
+  echo "named: $name = $day, ${secs:-0} s, ${title:-(no title)}"
+done
+
 # Send new videos to the iPhone through Scriptable's iCloud folder.
-SCRIPTABLE="$HOME/Library/Mobile Documents/iCloud~dk~simonbs~Scriptable/Documents"
+SCRIPTABLE="${SHADOW_ICLOUD:-$HOME/Library/Mobile Documents/iCloud~dk~simonbs~Scriptable/Documents}"
 SENT="$DIR/.sent-to-iphone"
 if [ -d "$SCRIPTABLE" ]; then
   mkdir -p "$SCRIPTABLE/Chinese Shadowing"
+  cp "$INDEX" "$SCRIPTABLE/Chinese Shadowing/videos.tsv"
   touch "$SENT"
   for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
     name="$(basename "$v")"; base="${v%.*}"

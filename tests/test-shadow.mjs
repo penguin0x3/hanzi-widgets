@@ -329,6 +329,15 @@ check("a video lesson is not listed under YouTube", !(await run({ dir, alerts: [
 }
 fs.writeFileSync(path.join(vids, "talk one.MP4"), "fake video 1");
 fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
+{ // videos.tsv from the Mac names the rows: day/month, length, short title
+  fs.writeFileSync(path.join(vids, "videos.tsv"), "talk one.MP4\t10/12\t103\tBroken Hat\ntalk two.mp4\t9/12\t65\t\n");
+  let r = await run({ dir, alerts: ["My videos", -1] });
+  check("videos.tsv names the rows: day/month, length, title", r.alerts[1].actions.includes("10/12 · 1:43 · Broken Hat  (2/2)") && r.alerts[1].actions.includes("9/12 · 1:05 · talk two  (no subtitles yet)") && r.alerts[1].actions.includes("talk three  (new)"));
+  r = await run({ dir, alerts: ["My videos", "Broken Hat"] });
+  check("opening a renamed video keeps its line and shows the new name on the page", r.html.length === 1 && r.html[0].includes("START_LINE=1") && r.html[0].includes("10/12 · 1:43 · Broken Hat") && readLesson(dir, vlesson.id).title === "10/12 · 1:43 · Broken Hat");
+  fs.rmSync(path.join(vids, "videos.tsv"));
+  const sv = readLesson(dir, vlesson.id); sv.title = "talk one"; fs.writeFileSync(lessonFile(dir, vlesson.id), JSON.stringify(sv));
+}
 o = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk one"), -1] });
 check("delete a video removes its lesson, its iPhone copy and its iCloud files", !fs.existsSync(path.join(dir, "shadow", vlesson.id + ".json")) && !fs.existsSync(path.join(cache, vlesson.file)) && !fs.existsSync(path.join(vids, "talk one.MP4")) && !fs.existsSync(path.join(vids, "talk one.srt")) && fs.existsSync(path.join(vids, "talk two.mp4")));
 o = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk three"), -1] });

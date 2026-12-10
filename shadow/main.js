@@ -14,7 +14,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: f
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 k";
+const VERSION = "2026-12-10 l";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -377,6 +377,27 @@ function inboxVideos() {
     return { name, id: fileId(name), sub: subs.find(x => x.replace(SUB_EXT, "").toLowerCase() === base) || null };
   });
 }
+// videos.tsv in the iCloud folder (made on the Mac by tools/make_srt.sh): one line per video,
+// "file name <tab> day/month <tab> seconds <tab> short title". Gives the row its name:
+// "10/12 · 4:37 · Balancing Money And Values". No line for a video: its file name.
+async function videoNames() {
+  const map = {};
+  const p = fm.joinPath(INBOX, "videos.tsv");
+  await fetchDown(p);
+  let text = "";
+  try { if (fm.fileExists(p)) text = fm.readString(p) || ""; } catch (e) {}
+  for (const line of text.split(/\r?\n/)) {
+    const c = line.split("\t").map(x => x.trim());
+    if (c.length < 2 || !c[0]) continue;
+    const sec = Math.round(Number(c[2]) || 0);
+    const parts = [];
+    if (c[1]) parts.push(c[1]);
+    if (sec > 0) parts.push(Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"));
+    parts.push(c[3] || c[0].replace(VIDEO_EXT, ""));
+    map[c[0].toLowerCase()] = parts.join(" · ");
+  }
+  return map;
+}
 function removeInbox(name) {
   for (const n of [name, "." + name + ".icloud"]) try { const p = fm.joinPath(INBOX, n); if (fm.fileExists(p)) fm.remove(p); } catch (e) {}
 }
@@ -387,7 +408,8 @@ async function myVideos() {
   for (;;) {
     const lessons = (await listLessons()).filter(l => l.source === "video");
     const inbox = inboxVideos();
-    const rows = inbox.map(v => ({ v, l: lessons.find(l => l.id === v.id) || null, title: v.name.replace(VIDEO_EXT, "") }));
+    const names = await videoNames();
+    const rows = inbox.map(v => ({ v, l: lessons.find(l => l.id === v.id) || null, title: names[v.name.toLowerCase()] || v.name.replace(VIDEO_EXT, "") }));
     for (const l of lessons) if (!rows.some(r => r.l === l)) rows.push({ v: null, l, title: l.title });
     const a = new Alert();
     a.title = "My videos";
@@ -399,7 +421,7 @@ async function myVideos() {
     if (i < 0) return null;
     if (i < rows.length) {
       const r = rows[i];
-      if (r.v && r.v.sub) { const l = await videoLesson(fm.joinPath(INBOX, r.v.name), fm.joinPath(INBOX, r.v.sub)); if (l) return l; continue; }
+      if (r.v && r.v.sub) { const l = await videoLesson(fm.joinPath(INBOX, r.v.name), fm.joinPath(INBOX, r.v.sub), r.title); if (l) return l; continue; }
       if (r.l) return await withReadings(await loadLesson(r.l.id));
       await info("No subtitles yet", "On the Mac, run tools/make_srt.sh. It makes \"" + r.title + ".srt\" and puts it next to the video.");
       continue;
@@ -423,13 +445,16 @@ async function myVideos() {
 }
 
 // Make the lesson of a video in the iCloud folder (or open the one it has). Returns it, or null.
-async function videoLesson(video, sub) {
+async function videoLesson(video, sub, title) {
   const name = baseName(video);
   const id = fileId(name);
   const file = id + (name.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
   // The same video added again: open its lesson where you stopped.
   const old = await loadLesson(id);
-  if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) return await withReadings(old);
+  if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) {
+    if (title && old.title !== title) { old.title = title; saveLesson(old); } // the name was changed on the Mac
+    return await withReadings(old);
+  }
   const text = await readAny(sub);
   if (!text) { await info("Could not read the subtitles", baseName(sub) + ": " + lastError + "\n\nIt may still be coming down from iCloud. Open the Files app, wait for it, then try again."); return null; }
   const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
@@ -446,7 +471,7 @@ async function videoLesson(video, sub) {
     return null;
   }
   await warnNoDict();
-  const lesson = makeLesson({ id, title: name.replace(VIDEO_EXT, ""), source: "video", track: null, lines }, await getDictMap(), new Date());
+  const lesson = makeLesson({ id, title: title || name.replace(VIDEO_EXT, ""), source: "video", track: null, lines }, await getDictMap(), new Date());
   lesson.file = file;
   saveLesson(lesson);
   return lesson;
