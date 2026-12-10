@@ -1,0 +1,1332 @@
+// Variables used by Scriptable.
+// These must be at the very top of the file. Do not edit.
+// icon-color: teal; icon-glyph: microphone;
+
+// Chinese Shadowing: shadow Chinese with YouTube. Share a video (with Chinese captions) to
+// Scriptable > Chinese Shadowing: every line gets pinyin above each word, and the page plays
+// line by line, with a pause after each line to say it yourself.
+// Run it with no link for your lessons. Built by tools/build_shadow.mjs from shadow/: do not edit here.
+
+function parseJson3(text) {
+  var data;
+  try {
+    data = JSON.parse(String(text).replace(/^\uFEFF/, ""));
+  } catch (error) {
+    return [];
+  }
+  if (!data || !Array.isArray(data.events)) return [];
+  var lines = [];
+  for (var i = 0; i < data.events.length; i++) {
+    var event = data.events[i];
+    if (!event || !Array.isArray(event.segs) || event.segs.length === 0) continue;
+    var value = "";
+    for (var j = 0; j < event.segs.length; j++) {
+      var seg = event.segs[j];
+      if (seg && typeof seg.utf8 === "string") value += seg.utf8;
+    }
+    value = value.replace(/\r\n|\n|\r/g, " ").trim();
+    if (!value) continue;
+    // A cue with no start time cannot be played at the right place: skip it.
+    if (event.tStartMs == null || !isFinite(Number(event.tStartMs))) continue;
+    var start = Number(event.tStartMs) / 1000;
+    var duration = Number(event.dDurationMs || 0) / 1000;
+    if (!isFinite(duration)) duration = 0;
+    lines.push({ s: start, e: start + duration, t: value });
+  }
+  return lines;
+}
+
+function parseSrt(text) {
+  return parseCueText(text);
+}
+
+function parseVtt(text) {
+  return parseCueText(text);
+}
+
+function parseCaptions(text) {
+  var source = String(text).replace(/^\uFEFF/, "");
+  var beginning = source.trim();
+  if (beginning.charAt(0) === "{") return parseJson3(source);
+  if (/^WEBVTT(?:\s|$)/i.test(beginning)) return parseVtt(source);
+  if (/<(?:transcript|timedtext)\b/i.test(source) || /<(?:text|p)\b[^>]*(?:\bstart\b|\bdur\b|\bt\s*=|\bd\s*=)/i.test(source)) {
+    return parseXmlTimedText(source);
+  }
+  if (source.indexOf("-->") !== -1) return parseSrt(source);
+  return [];
+}
+
+function parseXmlTimedText(text) {
+  var source = String(text).replace(/^\uFEFF/, "");
+  var lines = [];
+  var pattern = /<(text|p)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi;
+  var match;
+  while ((match = pattern.exec(source)) !== null) {
+    var kind = match[1].toLowerCase();
+    var attributes = match[2];
+    var startValue = attributeValue(attributes, kind === "p" ? "t" : "start");
+    if (startValue === null || startValue === "") continue;
+    var start = Number(startValue);
+    if (!isFinite(start) || start < 0) continue;
+    var durationValue = attributeValue(attributes, kind === "p" ? "d" : "dur");
+    var duration = durationValue === null || durationValue === "" ? 0 : Number(durationValue);
+    if (!isFinite(duration)) duration = 0;
+    if (kind === "p") {
+      start /= 1000;
+      duration /= 1000;
+    }
+    var value = cleanCaptionText(match[3]);
+    if (!value) continue;
+    lines.push({ s: start, e: start + duration, t: value });
+  }
+  return lines;
+}
+
+function attributeValue(attributes, name) {
+  var pattern = new RegExp("(?:^|\\s)" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i");
+  var match = pattern.exec(attributes);
+  if (!match) return null;
+  if (match[1] !== undefined) return match[1];
+  if (match[2] !== undefined) return match[2];
+  return match[3];
+}
+
+function parseCueText(text) {
+  var rows = String(text).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+  var lines = [];
+  var i = 0;
+  while (i < rows.length) {
+    var timing = parseTimingLine(rows[i]);
+    if (!timing) {
+      i++;
+      continue;
+    }
+    i++;
+    var parts = [];
+    while (i < rows.length && rows[i].trim() !== "") {
+      if (parseTimingLine(rows[i])) break;
+      parts.push(rows[i]);
+      i++;
+    }
+    var value = cleanCaptionText(parts.join(" "));
+    if (value) lines.push({ s: timing.s, e: timing.e, t: value });
+  }
+  return lines;
+}
+
+function parseTimingLine(text) {
+  var source = String(text);
+  var arrow = source.indexOf("-->");
+  if (arrow === -1) return null;
+  var start = parseTimestamp(source.slice(0, arrow).trim());
+  if (start === null) return null;
+  var rest = source.slice(arrow + 3).trim();
+  if (!rest) return null;
+  var endToken = rest.split(/[ \t]+/)[0];
+  var end = parseTimestamp(endToken);
+  if (end === null) return null;
+  return { s: start, e: end };
+}
+
+function parseTimestamp(text) {
+  var match = /^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[,.](\d{1,3}))?$/.exec(String(text).trim());
+  if (!match) return null;
+  var hours = match[1] ? Number(match[1]) : 0;
+  var minutes = Number(match[2]);
+  var seconds = Number(match[3]);
+  var millis = match[4] ? Number((match[4] + "00").slice(0, 3)) : 0;
+  return hours * 3600 + minutes * 60 + seconds + millis / 1000;
+}
+
+function cleanCaptionText(text) {
+  var value = String(text).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, "$1");
+  value = value.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "");
+  value = decodeEntities(value).replace(/\r\n|\n|\r/g, " ").trim();
+  return value;
+}
+
+function decodeEntities(text) {
+  return String(text).replace(/&(?:#x[0-9a-f]+|#[0-9]+|nbsp|amp|lt|gt|quot|apos);/gi, decodeEntity);
+}
+
+function decodeEntity(match) {
+  var lower = match.toLowerCase();
+  if (lower === "&nbsp;") return " ";
+  if (lower === "&amp;") return "&";
+  if (lower === "&lt;") return "<";
+  if (lower === "&gt;") return ">";
+  if (lower === "&quot;") return "\"";
+  if (lower === "&apos;") return "'";
+  var radix = lower.slice(0, 3) === "&#x" ? 16 : 10;
+  var start = radix === 16 ? 3 : 2;
+  var codePoint = parseInt(match.slice(start, -1), radix);
+  try {
+    return String.fromCodePoint(codePoint);
+  } catch (error) {
+    return match;
+  }
+}
+
+function pickTrack(tracks) {
+  if (!Array.isArray(tracks)) return null;
+  var simplified = ["zh-CN", "zh-Hans", "zh", "zh-SG"];
+  var traditional = ["zh-TW", "zh-Hant", "zh-HK"];
+  var track = preferredTrack(tracks, simplified);
+  if (track) return track;
+  track = preferredTrack(tracks, traditional);
+  if (track) return track;
+  for (var i = 0; i < tracks.length; i++) {
+    var candidate = tracks[i];
+    if (!candidate || typeof candidate.languageCode !== "string") continue;
+    var language = candidate.languageCode.toLowerCase();
+    var kind = typeof candidate.kind === "string" ? candidate.kind.toLowerCase() : "";
+    if (kind === "asr" && (language === "zh" || language.indexOf("zh-") === 0)) return candidate;
+  }
+  return null;
+}
+
+function preferredTrack(tracks, languages) {
+  for (var i = 0; i < languages.length; i++) {
+    for (var j = 0; j < tracks.length; j++) {
+      var track = tracks[j];
+      if (!track || typeof track.languageCode !== "string") continue;
+      var kind = typeof track.kind === "string" ? track.kind.toLowerCase() : "";
+      if (track.languageCode.toLowerCase() === languages[i].toLowerCase() && kind !== "asr") return track;
+    }
+  }
+  return null;
+}
+
+function buildDict(dictText) {
+  var text = String(dictText);
+  var dict = new Map();
+  dict.maxLen = 1;
+  var lineStart = 0;
+  while (lineStart <= text.length) {
+    var lineEnd = text.indexOf("\n", lineStart);
+    if (lineEnd === -1) lineEnd = text.length;
+    var contentEnd = lineEnd;
+    if (contentEnd > lineStart && text.charCodeAt(contentEnd - 1) === 13) contentEnd--;
+    var firstTab = text.indexOf("\t", lineStart);
+    if (firstTab !== -1 && firstTab > lineStart && firstTab < contentEnd) {
+      var secondTab = text.indexOf("\t", firstTab + 1);
+      var pinyinEnd = secondTab !== -1 && secondTab < contentEnd ? secondTab : contentEnd;
+      var word = text.slice(lineStart, firstTab);
+      if (!dict.has(word)) {
+        dict.set(word, text.slice(firstTab + 1, pinyinEnd));
+        if (word.length > dict.maxLen) {
+          var length = codePointLength(word);
+          if (length > dict.maxLen) dict.maxLen = length;
+        }
+      }
+    }
+    if (lineEnd === text.length) break;
+    lineStart = lineEnd + 1;
+  }
+  return dict;
+}
+
+function codePointLength(text) {
+  var length = 0;
+  for (var i = 0; i < text.length; i++) {
+    var code = text.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < text.length) {
+      var next = text.charCodeAt(i + 1);
+      if (next >= 0xDC00 && next <= 0xDFFF) i++;
+    }
+    length++;
+  }
+  return length;
+}
+
+function segment(text, dict) {
+  var chars = Array.from(String(text));
+  var tokens = [];
+  var i = 0;
+  while (i < chars.length) {
+    if (isCJK(chars[i])) {
+      var end = i + 1;
+      while (end < chars.length && isCJK(chars[end])) end++;
+      var forward = matchForward(chars, i, end, dict);
+      var backward = matchBackward(chars, i, end, dict);
+      var chosen;
+      if (forward.length < backward.length) {
+        chosen = forward;
+      } else if (backward.length < forward.length) {
+        chosen = backward;
+      } else {
+        var forwardSingles = countSingleCharacters(forward);
+        var backwardSingles = countSingleCharacters(backward);
+        chosen = forwardSingles < backwardSingles ? forward : backward;
+      }
+      for (var j = 0; j < chosen.length; j++) tokens.push(chosen[j]);
+      i = end;
+      continue;
+    }
+    if (isLatinLetterOrDigit(chars[i])) {
+      var runEnd = i + 1;
+      while (runEnd < chars.length && isLatinLetterOrDigit(chars[runEnd])) runEnd++;
+      tokens.push(chars.slice(i, runEnd).join(""));
+      i = runEnd;
+      continue;
+    }
+    tokens.push(chars[i]);
+    i++;
+  }
+  return tokens;
+}
+
+function matchForward(chars, start, end, dict) {
+  var tokens = [];
+  var i = start;
+  var maxLength = dict && dict.maxLen ? dict.maxLen : 1;
+  while (i < end) {
+    var size = 1;
+    var limit = Math.min(maxLength, end - i);
+    for (var length = limit; length > 1; length--) {
+      if (dict && dict.has(chars.slice(i, i + length).join(""))) {
+        size = length;
+        break;
+      }
+    }
+    tokens.push(chars.slice(i, i + size).join(""));
+    i += size;
+  }
+  return tokens;
+}
+
+function matchBackward(chars, start, end, dict) {
+  var tokens = [];
+  var i = end;
+  var maxLength = dict && dict.maxLen ? dict.maxLen : 1;
+  while (i > start) {
+    var size = 1;
+    var limit = Math.min(maxLength, i - start);
+    for (var length = limit; length > 1; length--) {
+      if (dict && dict.has(chars.slice(i - length, i).join(""))) {
+        size = length;
+        break;
+      }
+    }
+    tokens.push(chars.slice(i - size, i).join(""));
+    i -= size;
+  }
+  tokens.reverse();
+  return tokens;
+}
+
+function countSingleCharacters(tokens) {
+  var count = 0;
+  for (var i = 0; i < tokens.length; i++) {
+    if (codePointLength(tokens[i]) === 1) count++;
+  }
+  return count;
+}
+
+function isCJK(character) {
+  if (!character) return false;
+  var code = character.codePointAt(0);
+  return code === 0x3007 ||
+    (code >= 0x3400 && code <= 0x4DBF) ||
+    (code >= 0x4E00 && code <= 0x9FFF) ||
+    (code >= 0xF900 && code <= 0xFAFF) ||
+    (code >= 0x20000 && code <= 0x2FA1F) ||
+    (code >= 0x30000 && code <= 0x323AF);
+}
+
+function isCJKString(text) {
+  if (typeof text !== "string" || text === "") return false;
+  var chars = Array.from(text);
+  for (var i = 0; i < chars.length; i++) {
+    if (!isCJK(chars[i])) return false;
+  }
+  return true;
+}
+
+function isLatinLetterOrDigit(character) {
+  if (!character || character.length !== 1) return false;
+  var code = character.charCodeAt(0);
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+function readingOf(tokens, i, dict) {
+  var token = tokens[i];
+  if (!isCJKString(token)) return "";
+  if (codePointLength(token) === 1) {
+    var light = particleReading(token);
+    if (light !== null) return light;
+    if (token === "地") {
+      var previous = i > 0 ? tokens[i - 1] : "";
+      return isCJKString(previous) && codePointLength(previous) >= 2 ? "de" : "dì";
+    }
+  }
+  if (dict && dict.has(token)) return dict.get(token);
+  var chars = Array.from(token);
+  var reading = "";
+  for (var j = 0; j < chars.length; j++) {
+    if (dict && dict.has(chars[j])) reading += dict.get(chars[j]);
+  }
+  return reading;
+}
+
+function particleReading(token) {
+  if (token === "了") return "le";
+  if (token === "的") return "de";
+  if (token === "得") return "de";
+  if (token === "着") return "zhe";
+  if (token === "么") return "me";
+  if (token === "吗") return "ma";
+  if (token === "呢") return "ne";
+  if (token === "吧") return "ba";
+  if (token === "啊") return "a";
+  return null;
+}
+
+function normalizeLines(lines) {
+  var clean = [];
+  if (!Array.isArray(lines)) return clean;
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    if (!line || typeof line.t !== "string" || line.t.trim() === "") continue;
+    var start = Number(line.s);
+    var end = Number(line.e);
+    if (!isFinite(start)) continue;
+    if (!isFinite(end)) end = start;
+    clean.push({ s: start, e: end, t: line.t.trim() });
+  }
+  clean.sort(compareLines);
+  var merged = [];
+  for (var j = 0; j < clean.length; j++) {
+    var previous = merged.length ? merged[merged.length - 1] : null;
+    if (previous && previous.s === clean[j].s) {
+      // Two cues that start together become one line (same text once, different text joined).
+      if (previous.t !== clean[j].t) previous.t += " " + clean[j].t;
+      if (clean[j].e > previous.e) previous.e = clean[j].e;
+    } else {
+      merged.push(clean[j]);
+    }
+  }
+  for (var k = 0; k < merged.length; k++) {
+    var next = k + 1 < merged.length ? merged[k + 1] : null;
+    if (next && merged[k].e > next.s) merged[k].e = next.s;
+    if (merged[k].e <= merged[k].s) {
+      merged[k].e = next && next.s > merged[k].s ? next.s : merged[k].s + 3;
+    }
+  }
+  return merged;
+}
+
+function compareLines(a, b) {
+  return a.s - b.s;
+}
+
+function makeLesson(input, dict, now) {
+  var normalized = normalizeLines(input.lines);
+  var lines = [];
+  for (var i = 0; i < normalized.length; i++) {
+    var tokens = segment(normalized[i].t, dict);
+    var words = [];
+    for (var j = 0; j < tokens.length; j++) {
+      words.push([tokens[j], readingOf(tokens, j, dict)]);
+    }
+    lines.push({ s: roundTime(normalized[i].s), e: roundTime(normalized[i].e), w: words });
+  }
+  return {
+    v: 1,
+    id: input.id,
+    title: input.title,
+    source: input.source,
+    track: input.track,
+    created: isoDate(now),
+    last: 0,
+    lines: lines
+  };
+}
+
+function isoDate(now) {
+  var date = now instanceof Date ? now : new Date(now);
+  if (!isFinite(date.getTime())) throw new Error("Invalid lesson creation date");
+  var value = date.toISOString();
+  if (value.slice(-5) === ".000Z") value = value.slice(0, -5) + "Z";
+  return value;
+}
+
+function roundTime(value) {
+  var rounded = Math.round((value + 1e-10) * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
+}
+
+function videoId(text) {
+  var source = String(text);
+  var patterns = [
+    /youtu\.be\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i,
+    /\bwatch\?[^\s#]*\bv=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i,
+    /\b(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i
+  ];
+  for (var i = 0; i < patterns.length; i++) {
+    var match = patterns[i].exec(source);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+var DEFAULT_SETTINGS = { showPinyin: true, showHanzi: true, speed: 1, shadow: false, gap: 1 };
+var DEFAULT_THEME = { bg: "#EEF7E8", fg: "#1E2A22", accent: "#108652", accent2: "#97DF67", muted: "#6B7F72" };
+
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function practiceHTML(lesson, settings, theme) {
+  var s = {};
+  var k;
+  for (k in DEFAULT_SETTINGS) s[k] = DEFAULT_SETTINGS[k];
+  if (settings) for (k in settings) if (Object.prototype.hasOwnProperty.call(settings, k)) s[k] = settings[k];
+  var t = {};
+  for (k in DEFAULT_THEME) t[k] = DEFAULT_THEME[k];
+  if (theme) for (k in theme) if (Object.prototype.hasOwnProperty.call(theme, k)) t[k] = theme[k];
+
+  lesson = lesson || { id: "", title: "", last: 0, lines: [] };
+  var lines = lesson.lines || [];
+  var startLine = 0;
+  if (typeof lesson.last === "number" && lesson.last >= 0 && lesson.last < lines.length) startLine = Math.floor(lesson.last);
+
+  var wordsHtml = "";
+  var linesHtml = "";
+  for (var i = 0; i < lines.length; i++) {
+    var ws = lines[i].w || [];
+    wordsHtml = "";
+    for (var j = 0; j < ws.length; j++) {
+      var word = ws[j][0] == null ? "" : String(ws[j][0]);
+      var py = ws[j][1] == null ? "" : String(ws[j][1]);
+      // A Chinese word with no pinyin yet still gets a ruby, so it can be tapped and fixed.
+      if (py || /[㐀-鿿]/.test(word)) {
+        wordsHtml += '<span class="w" data-line="' + i + '" data-wi="' + j + '"><ruby><span class="hz">' + escHtml(word) + "</span><rt>" + escHtml(py) + "</rt></ruby></span>";
+      } else if (word === " ") {
+        wordsHtml += '<span class="wsp"> </span>';
+      } else {
+        wordsHtml += '<span class="w punct" data-line="' + i + '" data-wi="' + j + '"><span class="hz">' + escHtml(word) + "</span></span>";
+      }
+    }
+    linesHtml += '<div class="line" data-line="' + i + '"><div class="words">' + wordsHtml + '</div><div class="sbar"><div class="sfill"></div></div></div>';
+  }
+
+  var lessonJson = JSON.stringify(lesson).replace(/</g, "\\u003c");
+  var settingsJson = JSON.stringify(s).replace(/</g, "\\u003c");
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${escHtml(lesson.title || "Shadow")}</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:${t.bg};color:${t.fg};font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
+#playerWrap{position:sticky;top:0;z-index:30;background:#000}
+#playerWrap .ratio{width:100%;aspect-ratio:16/9;background:#000}
+#playerWrap iframe{width:100%;height:100%;display:block;border:0}
+#banner{display:none;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 14px}
+#banner.show{display:block}
+#title{font-size:15px;font-weight:600;line-height:1.3;padding:10px 14px 2px;color:${t.fg}}
+#lines{padding:6px 10px 190px}
+.line{border-radius:12px;padding:12px 12px 14px;margin:6px 0;background:rgba(255,255,255,.45);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.line.active{background:${t.accent2};outline:2px solid ${t.accent}}
+.words{line-height:1.9;word-break:break-word}
+.w{display:inline-block;padding:2px 1px;border-radius:6px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.w:active{background:rgba(0,0,0,.08)}
+ruby{ruby-align:center}
+.hz{font-size:24px;line-height:1.25}
+rt{font-size:13px;line-height:1.2;color:${t.fg};opacity:.85}
+.punct .hz{font-size:24px}
+.wsp{white-space:pre}
+body.hide-pinyin rt{display:none}
+body.hide-hanzi .hz{visibility:hidden}
+.sbar{display:none;height:8px;border-radius:99px;background:rgba(0,0,0,.18);overflow:hidden;margin-top:10px}
+.sbar.on{display:block}
+.sfill{height:100%;width:100%;background:${t.accent};border-radius:99px}
+#card{display:none;position:fixed;left:10px;right:10px;bottom:calc(118px + env(safe-area-inset-bottom));z-index:50;background:#fff;color:${t.fg};border:2px solid ${t.accent};border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+#card.show{display:block}
+#cardWord{font-size:26px;font-weight:700;line-height:1.2}
+.cardEntry{font-size:15px;line-height:1.45;margin-top:6px}
+.cardEntry b{font-weight:600}
+#cardNote{font-size:13px;color:${t.muted};margin-top:6px;line-height:1.4}
+.cardBtns{display:flex;gap:10px;margin-top:12px}
+.cardBtns button{flex:1;min-height:44px;font-size:16px}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:${t.bg};border-top:1.5px solid ${t.muted};padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+.row{display:flex;gap:8px;align-items:stretch}
+.row+.row{margin-top:8px}
+button{appearance:none;-webkit-appearance:none;border:1.5px solid ${t.accent};background:#fff;color:${t.fg};border-radius:10px;font-size:15px;font-weight:600;padding:8px 6px;min-height:44px;flex:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.on{background:${t.accent};color:#fff}
+button.loopOn{background:${t.accent2};border-color:${t.accent};color:${t.fg}}
+#playBtn{background:${t.accent};color:#fff;flex:1.4}
+.small{font-size:13px;flex:.8}
+</style>
+</head>
+<body>
+<div id="playerWrap"><div class="ratio" id="ytBox"><div id="player"></div></div></div>
+<div id="banner" role="alert"></div>
+<div id="title">${escHtml(lesson.title || "")}</div>
+<div id="lines">${linesHtml}</div>
+<div id="card">
+  <div id="cardWord"></div>
+  <div id="cardEntries"></div>
+  <div id="cardNote"></div>
+  <div class="cardBtns"><button id="listenBtn" type="button">Listen</button><button id="saveBtn" type="button">Save</button><button id="closeBtn" type="button">Close</button></div>
+</div>
+<div id="bar">
+  <div class="row">
+    <button id="prevBtn" type="button">Prev</button>
+    <button id="playBtn" type="button">Play</button>
+    <button id="nextBtn" type="button">Next</button>
+    <button id="repeatBtn" type="button">Repeat</button>
+  </div>
+  <div class="row">
+    <button class="spd small" data-speed="0.5" type="button">0.5x</button>
+    <button class="spd small" data-speed="0.75" type="button">0.75x</button>
+    <button class="spd small" data-speed="1" type="button">1x</button>
+    <button id="shadowBtn" class="small" type="button">Shadow</button>
+    <button id="pinyinBtn" class="small" type="button">Pinyin</button>
+    <button id="hanziBtn" class="small" type="button">Hanzi</button>
+  </div>
+</div>
+<script>var LESSON=${lessonJson};var INIT_SETTINGS=${settingsJson};var START_LINE=${startLine};</script>
+<script>
+window.__actions=[];
+var settings={showPinyin:INIT_SETTINGS.showPinyin!==false,showHanzi:INIT_SETTINGS.showHanzi!==false,speed:Number(INIT_SETTINGS.speed)||1,shadow:!!INIT_SETTINGS.shadow,gap:(typeof INIT_SETTINGS.gap==="number"?INIT_SETTINGS.gap:1)};
+var lines=(LESSON&&LESSON.lines)||[];
+var cur=(typeof START_LINE==="number"&&START_LINE>=0&&START_LINE<lines.length)?START_LINE:0;
+var player=null,playerReady=false,playerState=-1;
+var mode="free",loopOn=false,endHandled=false,seekTarget=null,seekAt=0;
+var isPausing=false,pauseTimer=null,pauseInt=null,pauseAfter=null,pauseEndAt=0,pauseDur=0,pauseLine=-1;
+var lastPosAt=0,lastPosLine=-1,posTimer=null;
+var manualPauseUntil=0,suppressScrollUntil=0;
+var cardWord="";
+function $(id){return document.getElementById(id)}
+function send(a){window.__actions.push(a);try{location.href="shadow://"+encodeURIComponent(a)}catch(e){}}
+function lineEl(i){return document.querySelector('.line[data-line="'+i+'"]')}
+function clampLine(i){if(i<0)return 0;if(i>lines.length-1)return lines.length-1;return i}
+function sendPos(i){
+  // At once, so closing the page right after a line change keeps the right line.
+  if(i!==lastPosLine){lastPosLine=i;lastPosAt=Date.now();send("pos:"+i)}
+  return;
+  var now=Date.now();
+  if(i===lastPosLine&&now-lastPosAt<1000)return;
+  if(now-lastPosAt<1000){
+    if(posTimer)clearTimeout(posTimer);
+    posTimer=setTimeout(function(){posTimer=null;lastPosAt=Date.now();lastPosLine=i;send("pos:"+i)},1000-(now-lastPosAt));
+    return;
+  }
+  lastPosAt=now;lastPosLine=i;send("pos:"+i);
+}
+function scrollToLine(i,instant){
+  var el=lineEl(i);if(!el)return;
+  suppressScrollUntil=Date.now()+800;
+  try{el.scrollIntoView({behavior:instant?"auto":"smooth",block:"center"})}catch(e){el.scrollIntoView()}
+}
+function setCurrent(i,opts){
+  opts=opts||{};
+  if(!lines.length)return;
+  i=clampLine(i);
+  var changed=i!==cur;
+  cur=i;endHandled=false;
+  var all=document.querySelectorAll(".line");
+  for(var n=0;n<all.length;n++){if(Number(all[n].getAttribute("data-line"))===i)all[n].classList.add("active");else all[n].classList.remove("active")}
+  if(opts.scroll!==false&&Date.now()>manualPauseUntil)scrollToLine(i,!!opts.instant);
+  if(changed||opts.forcePos)sendPos(i);
+}
+function clearPause(runAfter){
+  if(pauseTimer){clearTimeout(pauseTimer);pauseTimer=null}
+  if(pauseInt){clearInterval(pauseInt);pauseInt=null}
+  var bars=document.querySelectorAll(".sbar");
+  for(var n=0;n<bars.length;n++)bars[n].classList.remove("on");
+  var after=pauseAfter;pauseAfter=null;isPausing=false;pauseLine=-1;
+  if(runAfter&&after)after();
+}
+function startPause(durSec,lineIdx,after){
+  clearPause(false);
+  if(!(durSec>0))durSec=0.1;
+  isPausing=true;pauseAfter=after;pauseLine=lineIdx;pauseDur=durSec;pauseEndAt=Date.now()+durSec*1000;
+  var el=lineEl(lineIdx);
+  var fill=null;
+  if(el){var bar=el.querySelector(".sbar");fill=el.querySelector(".sfill");if(bar)bar.classList.add("on");if(fill)fill.style.width="100%"}
+  pauseInt=setInterval(function(){
+    var left=(pauseEndAt-Date.now())/1000;if(left<0)left=0;
+    if(fill)fill.style.width=(pauseDur?String(left/pauseDur*100):"0")+"%";
+  },50);
+  pauseTimer=setTimeout(function(){clearPause(true)},durSec*1000);
+}
+function findLineAt(t){
+  if(!lines.length)return 0;
+  if(t<lines[0].s)return 0;
+  for(var i=0;i<lines.length;i++){
+    if(t>=lines[i].s&&t<lines[i].e)return i;
+    if(t>=lines[i].s&&(i===lines.length-1||t<lines[i+1].s))return i;
+  }
+  return lines.length-1;
+}
+function syncButtons(){
+  var pb=$("playBtn");if(pb)pb.textContent=(playerState===1&&!isPausing)?"Pause":"Play";
+  var rb=$("repeatBtn");if(rb){rb.textContent=loopOn?"Loop on":"Repeat";if(loopOn)rb.classList.add("loopOn");else rb.classList.remove("loopOn")}
+  var sb=$("shadowBtn");if(sb){if(settings.shadow)sb.classList.add("on");else sb.classList.remove("on")}
+  var py=$("pinyinBtn");if(py){if(settings.showPinyin)py.classList.add("on");else py.classList.remove("on")}
+  var hz=$("hanziBtn");if(hz){if(settings.showHanzi)hz.classList.add("on");else hz.classList.remove("on")}
+  var spds=document.querySelectorAll(".spd");
+  for(var n=0;n<spds.length;n++){if(Number(spds[n].getAttribute("data-speed"))===Number(settings.speed))spds[n].classList.add("on");else spds[n].classList.remove("on")}
+}
+function applyToggles(){
+  if(settings.showPinyin)document.body.classList.remove("hide-pinyin");else document.body.classList.add("hide-pinyin");
+  if(settings.showHanzi)document.body.classList.remove("hide-hanzi");else document.body.classList.add("hide-hanzi");
+  syncButtons();
+}
+function playLine(i,m){
+  if(!lines.length)return;
+  clearPause(false);loopOn=(m==="loop");
+  i=clampLine(i);mode=m||"one";endHandled=false;
+  setCurrent(i,{forcePos:true});
+  if(playerReady&&player){
+    seekTarget=lines[i].s;seekAt=Date.now();
+    try{player.seekTo(lines[i].s,true)}catch(e){}
+    try{player.playVideo()}catch(e){}
+  }
+  syncButtons();
+}
+// One place that ends Loop: the flag, the mode and its waiting timer.
+function stopLoop(){
+  if(!loopOn&&mode!=="loop")return;
+  loopOn=false;if(mode==="loop")mode="free";
+  if(isPausing)clearPause(false);
+}
+function playFree(){
+  clearPause(false);mode="free";endHandled=false;
+  if(playerReady&&player){try{player.playVideo()}catch(e){}}
+  syncButtons();
+}
+function handleLineEnd(){
+  var ended=cur;
+  var line=lines[ended];if(!line)return;
+  if(loopOn){
+    if(playerReady&&player){try{player.pauseVideo()}catch(e){}}
+    syncButtons();
+    startPause(0.8,ended,function(){playLine(ended,"loop")});
+    return;
+  }
+  if(settings.shadow){
+    if(playerReady&&player){try{player.pauseVideo()}catch(e){}}
+    syncButtons();
+    var dur=((line.e-line.s)/(Number(settings.speed)||1))+(Number(settings.gap)||0);
+    var wasMode=mode;
+    startPause(dur,ended,function(){
+      var nxt=ended+1;
+      if(nxt<lines.length){mode="free";playLine(nxt,"free")}
+      else{mode="free";syncButtons()}
+    });
+    return;
+  }
+  if(mode==="one"||mode==="loop"){
+    if(playerReady&&player){try{player.pauseVideo()}catch(e){}}
+    mode="free";syncButtons();return;
+  }
+}
+function poll(){
+  if(!playerReady||!player||!lines.length)return;
+  if(isPausing)return;
+  var t=0;try{t=player.getCurrentTime()}catch(e){return}
+  if(typeof t!=="number")return;
+  // Right after a seek the player can still report the old time: wait until it is at the
+  // new line and playing (at most 3 s), so a line is not ended before it starts.
+  if(seekTarget!==null){
+    var there=t>=seekTarget-0.5&&(!lines[cur]||t<lines[cur].e);
+    if((there&&playerState===1)||Date.now()-seekAt>3000)seekTarget=null;else return;
+  }
+  var line=lines[cur];
+  var needsEnd=playerState===1&&(loopOn||settings.shadow||mode==="one"||mode==="loop");
+  if(line&&needsEnd&&t>=line.e-0.12){
+    if(!endHandled){endHandled=true;handleLineEnd()}
+    return;
+  }
+  // Follow the time only while the video plays: after a line stops at its end, the time is
+  // already at the next line's start, and Repeat must still mean the line that just played.
+  if(playerState!==1)return;
+  var idx=findLineAt(t);
+  if(idx!==cur)setCurrent(idx);
+}
+setInterval(poll,100);
+window.addEventListener("scroll",function(){
+  var now=Date.now();if(now<suppressScrollUntil)return;manualPauseUntil=now+4000;
+},{passive:true});
+document.addEventListener("wheel",function(){var now=Date.now();if(now<suppressScrollUntil)return;manualPauseUntil=now+4000},{passive:true});
+function bindLongPress(el,delay,onLong,onTap){
+  var timer=null,fired=false,sx=0,sy=0;
+  el.addEventListener("pointerdown",function(ev){fired=false;sx=ev.clientX||0;sy=ev.clientY||0;timer=setTimeout(function(){fired=true;onLong(ev)},delay)});
+  el.addEventListener("pointermove",function(ev){if(timer&&(Math.abs((ev.clientX||0)-sx)>12||Math.abs((ev.clientY||0)-sy)>12)){clearTimeout(timer);timer=null}});
+  el.addEventListener("pointerup",function(ev){if(timer)clearTimeout(timer);timer=null;if(!fired&&onTap)onTap(ev);if(fired){ev.preventDefault();ev.stopPropagation()}});
+  el.addEventListener("pointercancel",function(){if(timer)clearTimeout(timer);timer=null});
+  el.addEventListener("click",function(ev){if(fired){ev.preventDefault();ev.stopPropagation();fired=false}});
+}
+function initControls(){
+  $("playBtn").addEventListener("click",function(){
+    if(isPausing){clearPause(true);syncButtons();return}
+    if(playerState===1){stopLoop();if(playerReady&&player){try{player.pauseVideo()}catch(e){}}mode="free";syncButtons()}
+    else{stopLoop();playFree()}
+  });
+  $("prevBtn").addEventListener("click",function(){if(cur<=0)return;stopLoop();playLine(cur-1,"one")});
+  $("nextBtn").addEventListener("click",function(){if(cur>=lines.length-1)return;stopLoop();playLine(cur+1,"one")});
+  var rep=$("repeatBtn");
+  bindLongPress(rep,500,function(){
+    if(loopOn){stopLoop();if(playerReady&&player){try{player.pauseVideo()}catch(e){}}syncButtons()}
+    else{playLine(cur,"loop")}
+  },function(){
+    if(loopOn){stopLoop();if(playerReady&&player){try{player.pauseVideo()}catch(e){}}syncButtons()}
+    else playLine(cur,"one");
+  });
+  var spds=document.querySelectorAll(".spd");
+  for(var n=0;n<spds.length;n++)(function(b){
+    b.addEventListener("click",function(){
+      var v=Number(b.getAttribute("data-speed"));settings.speed=v;
+      if(playerReady&&player){try{player.setPlaybackRate(v)}catch(e){}}
+      send("set:speed:"+String(v));syncButtons();
+      // Some videos do not allow every speed: show and keep the speed the player really uses.
+      setTimeout(function(){try{var r=Number(player.getPlaybackRate());if(r&&r!==settings.speed){settings.speed=r;send("set:speed:"+String(r));syncButtons()}}catch(e){}},600);
+    });
+  })(spds[n]);
+  $("shadowBtn").addEventListener("click",function(){
+    settings.shadow=!settings.shadow;send("set:shadow:"+String(settings.shadow));
+    if(!settings.shadow&&isPausing&&!loopOn)clearPause(false);
+    syncButtons();
+  });
+  $("pinyinBtn").addEventListener("click",function(){
+    if(settings.showPinyin&&!settings.showHanzi)return;
+    settings.showPinyin=!settings.showPinyin;send("set:showPinyin:"+String(settings.showPinyin));applyToggles();
+  });
+  $("hanziBtn").addEventListener("click",function(){
+    if(settings.showHanzi&&!settings.showPinyin)return;
+    settings.showHanzi=!settings.showHanzi;send("set:showHanzi:"+String(settings.showHanzi));applyToggles();
+  });
+  $("saveBtn").addEventListener("click",function(ev){ev.stopPropagation();if(cardWord)send("save:"+cardWord)});
+  $("closeBtn").addEventListener("click",function(ev){ev.stopPropagation();$("card").classList.remove("show")});
+  $("listenBtn").addEventListener("click",function(ev){
+    ev.stopPropagation();
+    try{
+      if(window.speechSynthesis&&cardWord){
+        window.speechSynthesis.cancel();
+        var u=new SpeechSynthesisUtterance(cardWord);u.lang="zh-CN";u.rate=0.8;
+        u.onerror=function(){$("cardNote").textContent="Listen does not work here. Check that the phone is not on silent."};
+        window.speechSynthesis.speak(u);
+      }else{$("cardNote").textContent="Listen does not work here."}
+    }catch(e){$("cardNote").textContent="Listen does not work here."}
+  });
+  $("card").addEventListener("click",function(ev){ev.stopPropagation()});
+  document.addEventListener("click",function(ev){
+    var card=$("card");if(!card||!card.classList.contains("show"))return;
+    if(ev.target===card||card.contains(ev.target))return;
+    var w=ev.target&&ev.target.closest?ev.target.closest(".w"):null;if(w)return;
+    card.classList.remove("show");
+  });
+}
+function initLines(){
+  var box=$("lines");if(!box)return;
+  box.addEventListener("click",function(ev){
+    var wEl=ev.target&&ev.target.closest?ev.target.closest(".w"):null;
+    var lineNode=ev.target&&ev.target.closest?ev.target.closest(".line"):null;
+    if(wEl){
+      ev.stopPropagation();
+      if(wEl.classList.contains("punct"))return;
+      var li=Number(wEl.getAttribute("data-line"));
+      var pair=(lines[li]&&lines[li].w&&lines[li].w[Number(wEl.getAttribute("data-wi"))])||null;
+      if(!pair||!(pair[1]||/[\u3400-\u9fff]/.test(String(pair[0]))))return;
+      send("look:"+li+":"+String(pair[0]));
+      return;
+    }
+    if(lineNode)playLine(Number(lineNode.getAttribute("data-line")),"one");
+  });
+  var words=box.querySelectorAll(".w");
+  for(var n=0;n<words.length;n++)(function(wEl){
+    if(wEl.classList.contains("punct"))return;
+    var timer=null,fired=false,sx=0,sy=0;
+    wEl.addEventListener("pointerdown",function(ev){fired=false;sx=ev.clientX||0;sy=ev.clientY||0;timer=setTimeout(function(){fired=true;var li=Number(wEl.getAttribute("data-line"));var wi=Number(wEl.getAttribute("data-wi"));send("fix:"+li+":"+wi)},500)});
+    wEl.addEventListener("pointermove",function(ev){if(timer&&(Math.abs((ev.clientX||0)-sx)>12||Math.abs((ev.clientY||0)-sy)>12)){clearTimeout(timer);timer=null}});
+    wEl.addEventListener("pointerup",function(){if(timer)clearTimeout(timer);timer=null});
+    wEl.addEventListener("pointercancel",function(){if(timer)clearTimeout(timer);timer=null});
+    wEl.addEventListener("click",function(ev){if(fired){ev.preventDefault();ev.stopPropagation();fired=false}});
+  })(words[n]);
+}
+window.showCard=function(data){
+  if(!data)return;
+  cardWord=data.word?String(data.word):"";
+  $("cardWord").textContent=cardWord;
+  var box=$("cardEntries");box.innerHTML="";
+  var entries=data.entries||[];
+  var count=Math.min(entries.length,3);
+  for(var i=0;i<count;i++){
+    var d=document.createElement("div");d.className="cardEntry";
+    var b=document.createElement("b");b.textContent=entries[i].pinyin?String(entries[i].pinyin):"";
+    var span=document.createElement("span");span.textContent=(entries[i].pinyin?"  ":"")+(entries[i].meaning?String(entries[i].meaning):"");
+    d.appendChild(b);d.appendChild(span);box.appendChild(d);
+  }
+  // Show every meaning when entries share one pinyin: still capped at 3 rows above.
+  $("cardNote").textContent=data.note?String(data.note):"";
+  $("card").classList.add("show");
+};
+window.setWord=function(lineIdx,wordIndex,pinyin){
+  var L=Number(lineIdx),W=Number(wordIndex);
+  if(lines[L]&&lines[L].w&&lines[L].w[W])lines[L].w[W][1]=String(pinyin);
+  var sel='.w[data-line="'+L+'"][data-wi="'+W+'"]';
+  var el=document.querySelector(sel);
+  if(el){var rt=el.querySelector("rt");if(rt)rt.textContent=String(pinyin)}
+};
+window.onYouTubeIframeAPIReady=function(){
+  try{
+    player=new YT.Player("player",{
+      videoId:String(LESSON.id||""),
+      playerVars:{playsinline:1,controls:1,rel:0},
+      events:{
+        onReady:function(){
+          playerReady=true;
+          try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
+          if(lines.length&&lines[cur]){
+            try{player.seekTo(lines[cur].s,true)}catch(e){}
+            try{player.pauseVideo()}catch(e){}
+          }
+          setCurrent(cur,{instant:true,forcePos:true});syncButtons();
+        },
+        onError:function(e){
+          var b=$("banner");if(b){b.textContent="Video can't play here (error "+(e&&typeof e.data!=="undefined"?e.data:"?")+")";b.classList.add("show")}
+        },
+        onStateChange:function(e){playerState=e.data;syncButtons()}
+      }
+    });
+  }catch(err){
+    var b=$("banner");if(b){b.textContent="Video can't play here (error ?)";b.classList.add("show")}
+  }
+};
+function noVideo(){var b=$("banner");if(b&&!playerReady){b.textContent="The video can't load (no internet?). The lines and the dictionary still work.";b.classList.add("show")}}
+setTimeout(noVideo,12000);
+(function loadYT(){
+  var tag=document.createElement("script");tag.onerror=noVideo;tag.src="https://www.youtube.com/iframe_api";var first=document.getElementsByTagName("script")[0];if(first&&first.parentNode)first.parentNode.insertBefore(tag,first);else document.head.appendChild(tag);
+})();
+applyToggles();initControls();initLines();setCurrent(cur,{instant:true});
+setTimeout(function(){scrollToLine(cur,true)},60);
+syncButtons();
+</script>
+</body>
+</html>`;
+}
+if (typeof module !== "undefined") module.exports = { practiceHTML };
+
+// ---------- Chinese Shadowing: the script (input, captions, lessons, library, page actions) ----------
+// Lessons live in iCloud Drive > Scriptable > shadow/<video id>.json, settings in shadow/settings.json.
+const fm = FileManager.iCloud();
+const DOCS = fm.documentsDirectory();
+const DIR = fm.joinPath(DOCS, "shadow");
+const SETTINGS_FILE = fm.joinPath(DIR, "settings.json");
+const MYWORDS = fm.joinPath(DOCS, "mywords.txt");
+const THEME_FILE = fm.joinPath(fm.joinPath(DOCS, "hanzi-write"), "theme.txt");
+const THEMES = {
+  green: { bg: "#EEF7E8", fg: "#1E2A22", accent: "#108652", accent2: "#97DF67", muted: "#6B7F72" },
+  coral: { bg: "#DED9D3", fg: "#1F2633", accent: "#3E5889", accent2: "#EF6A45", muted: "#6E6A66" },
+};
+const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: false, gap: 1 };
+// The page is loaded with this base URL, so the YouTube player sees a normal web origin.
+const PAGE_BASE = "https://localhost";
+
+if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
+
+// null: the file is not there (or could not be read, when strict is false).
+// With strict, a file that is there but cannot be read throws, so it is never overwritten by mistake.
+async function readText(p, strict) {
+  if (!fm.fileExists(p)) return null;
+  try { await fm.downloadFileFromiCloud(p); return fm.readString(p); } catch (e) { if (strict) throw e; return null; }
+}
+async function readJSON(p, fallback) {
+  const t = await readText(p);
+  if (!t) return fallback;
+  try { return JSON.parse(t); } catch (e) { return fallback; }
+}
+const lessonPath = id => fm.joinPath(DIR, id + ".json");
+// Keep only lines that can be played and shown; null when nothing is left.
+function cleanLesson(l, id) {
+  if (!l || !Array.isArray(l.lines)) return null;
+  const lines = l.lines.filter(x => x && isFinite(x.s) && isFinite(x.e) && Array.isArray(x.w) &&
+    x.w.every(w => Array.isArray(w) && typeof w[0] === "string"));
+  if (!lines.length) return null;
+  const last = Number(l.last);
+  return Object.assign({}, l, { id: id || l.id, title: String(l.title || id || ""), lines, last: last >= 0 && last < lines.length ? Math.floor(last) : 0 });
+}
+async function loadLesson(id) {
+  return cleanLesson(await readJSON(lessonPath(id), null), id);
+}
+const saveLesson = l => fm.writeString(lessonPath(l.id), JSON.stringify(l));
+const saveSettings = s => fm.writeString(SETTINGS_FILE, JSON.stringify(s));
+
+async function info(title, message) {
+  const a = new Alert();
+  a.title = title;
+  a.message = message || "";
+  a.addAction("OK");
+  await a.present();
+}
+
+// ---------- dictionary (dict.txt, the same file Hourly Words and Write use) ----------
+const DICT_URL = "https://raw.githubusercontent.com/penguin0x3/hanzi-widgets/main/data/dict.txt";
+let dictText = null, dictMap = null;
+async function getDict() {
+  if (dictText) return dictText;
+  const p = fm.joinPath(DOCS, "dict.txt");
+  dictText = await readText(p);
+  if (!dictText || dictText.length < 100000) {
+    try {
+      const r = new Request(DICT_URL);
+      r.timeoutInterval = 60;
+      const t = await r.loadString();
+      if (t && t.length > 100000) { fm.writeString(p, t); dictText = t; }
+    } catch (e) {}
+  }
+  if (!dictText || dictText.length < 100000) dictText = "";
+  return dictText;
+}
+async function getDictMap() {
+  if (!dictMap) dictMap = buildDict(await getDict());
+  return dictMap;
+}
+// Every "word<TAB>pinyin<TAB>meanings" line for a word (some words have 2 or 3 readings).
+function dictEntries(dict, word) {
+  const out = [];
+  if (!dict || !word) return out;
+  let i = dict.startsWith(word + "\t") ? 0 : dict.indexOf("\n" + word + "\t");
+  while (i >= 0 && out.length < 4) {
+    const start = dict[i] === "\n" ? i + 1 : i;
+    const end = dict.indexOf("\n", start);
+    const p = dict.slice(start, end < 0 ? undefined : end).split("\t");
+    out.push({ pinyin: p[1] || "", meaning: p[2] || "" });
+    i = end < 0 ? -1 : dict.indexOf("\n" + word + "\t", end);
+  }
+  return out;
+}
+
+// dict.txt keeps one reading per word, so common characters with several readings are listed here
+// for "fix a reading" (long press a word).
+const POLYPHONES = {
+  "了": "le liǎo", "的": "de dí dì", "得": "de dé děi", "着": "zhe zháo zhuó zhāo", "地": "de dì", "行": "xíng háng",
+  "长": "cháng zhǎng", "还": "hái huán", "重": "zhòng chóng", "好": "hǎo hào", "为": "wèi wéi", "便": "biàn pián",
+  "觉": "jué jiào", "都": "dōu dū", "只": "zhǐ zhī", "种": "zhǒng zhòng", "干": "gàn gān", "少": "shǎo shào",
+  "数": "shù shǔ", "教": "jiāo jiào", "应": "yīng yìng", "调": "diào tiáo", "发": "fā fà", "和": "hé huò hè hú",
+  "差": "chà chā chāi", "当": "dāng dàng", "空": "kōng kòng", "乐": "lè yuè", "难": "nán nàn", "相": "xiāng xiàng",
+  "看": "kàn kān", "要": "yào yāo", "给": "gěi jǐ", "背": "bèi bēi", "处": "chù chǔ", "角": "jiǎo jué",
+  "量": "liàng liáng", "没": "méi mò", "藏": "cáng zàng", "转": "zhuǎn zhuàn", "假": "jiǎ jià", "降": "jiàng xiáng",
+  "一": "yī yí yì", "不": "bù bú", "啊": "a ā á ǎ à", "吗": "ma má mǎ", "么": "me ma", "呢": "ne ní", "吧": "ba bā",
+  "大": "dà dài", "中": "zhōng zhòng", "只要": "zhǐyào", "传": "chuán zhuàn", "朝": "cháo zhāo", "参": "cān shēn",
+};
+function readingOptions(dict, word, now) {
+  const out = [];
+  const add = (pinyin, meaning) => { if (pinyin && !out.some(o => o.pinyin === pinyin)) out.push({ pinyin, meaning: meaning || "" }); };
+  for (const e of dictEntries(dict, word)) add(e.pinyin, e.meaning.split(";")[0]);
+  for (const p of (POLYPHONES[word] || "").split(" ")) add(p, "");
+  return out.filter(o => o.pinyin !== now).concat(out.filter(o => o.pinyin === now));
+}
+
+// ---------- captions from YouTube ----------
+// YouTube only gives captions to a real browser now, so the video page is opened in a
+// WebView. The page's own player is asked to turn on Chinese captions, and the answer
+// to that request is kept. Nothing is downloaded but the caption text.
+function captureJS(pickSrc) {
+  return `
+(function () {
+  ${pickSrc}
+  const done = o => completion(JSON.stringify(o));
+  window.__cap = window.__cap || [];
+  const keep = (url, text) => { if (/timedtext/.test(url) && text && text.length > 20) window.__cap.push({ url: String(url), text: text }); };
+  if (!window.__hooked) {
+    window.__hooked = true;
+    const of = window.fetch;
+    window.fetch = function (input) {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      return of.apply(this, arguments).then(r => { if (/timedtext/.test(url)) r.clone().text().then(t => keep(url, t)); return r; });
+    };
+    const oo = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, url) { this.__url = url; return oo.apply(this, arguments); };
+    const os = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () {
+      this.addEventListener("load", () => {
+        try {
+          const r = this.response;
+          keep(this.__url || this.responseURL, typeof r === "string" ? r : r instanceof ArrayBuffer ? new TextDecoder().decode(r) : r ? JSON.stringify(r) : "");
+        } catch (e) {}
+      });
+      return os.apply(this, arguments);
+    };
+  }
+  const t0 = Date.now();
+  let track = null, tracks = [];
+  const title = () => (document.title || "").replace(/\\s*-\\s*YouTube\\s*$/, "").trim();
+  const tick = setInterval(() => {
+    const p = document.getElementById("movie_player");
+    const ad = !!document.querySelector(".ad-showing");
+    if (p && p.getOption) {
+      try { p.mute(); if (p.getPlayerState && p.getPlayerState() !== 1) p.playVideo(); } catch (e) {}
+      try { p.loadModule("captions"); tracks = p.getOption("captions", "tracklist") || []; } catch (e) {}
+      if (!track && tracks.length) {
+        track = pickTrack(tracks);
+        // Off, then on: if the player already showed these captions, this makes it ask again.
+        if (track) { try { p.setOption("captions", "track", {}); p.setOption("captions", "track", track); } catch (e) {} }
+      }
+    }
+    const got = track && window.__cap.find(c => { try { const u = new URL(c.url, location.href); return u.searchParams.get("lang") === track.languageCode && !u.searchParams.get("tlang"); } catch (e) { return false; } });
+    const noZh = tracks.length && !track && Date.now() - t0 > 4000;
+    if (got || noZh || Date.now() - t0 > ${"${WAIT}"}) {
+      clearInterval(tick);
+      try { p && p.pauseVideo(); } catch (e) {}
+      done({ ok: !!got, text: got ? got.text : "", title: title(), ad: ad, tracks: tracks.length,
+             track: track ? track.languageCode + (track.kind === "asr" ? " (auto)" : "") : null, player: !!(p && p.getOption) });
+    }
+  }, 500);
+})();`;
+}
+
+// Two pages are tried: the mobile page (what Safari on the iPhone gets) and the desktop page.
+// If an ad blocks the captions, the user can open the page, skip the ad and come back.
+const CAPTION_PAGES = ["https://m.youtube.com/watch?v=", "https://www.youtube.com/watch?app=desktop&v="];
+async function captureCaptions(id) {
+  const js = wait => captureJS(preferredTrack.toString() + "\n" + pickTrack.toString()).replace("${WAIT}", String(wait));
+  let r = null;
+  for (const page of CAPTION_PAGES) {
+    const wv = new WebView();
+    try {
+      await wv.loadURL(page + id);
+      r = JSON.parse(await wv.evaluateJavaScript(js(25000), true));
+    } catch (e) { r = { ok: false, player: false, tracks: 0, track: null }; continue; }
+    if (!r.ok && r.ad) {
+      const a = new Alert();
+      a.title = "An ad is playing";
+      a.message = "Captions load after the ad. Tap Open, skip or wait for the ad, then tap Done (top left).";
+      a.addAction("Open");
+      a.addCancelAction("Cancel");
+      if ((await a.present()) !== 0) return r;
+      await wv.present(false);
+      try { r = JSON.parse(await wv.evaluateJavaScript(js(15000), true)); } catch (e) { continue; }
+    }
+    // Stop when it worked, or when the video clearly has no Chinese captions.
+    if (r.ok || (r.player && r.tracks && !r.track)) return r;
+  }
+  return r;
+}
+
+function whyNoCaptions(r) {
+  if (!r.player) return "The video page did not load. Check the internet and the link.";
+  if (r.track) return "The video has Chinese captions (" + r.track + "), but YouTube did not send them to Scriptable.";
+  if (r.tracks) return "This video has captions, but none in Chinese.";
+  return "This video has no captions.";
+}
+
+async function lessonFromYouTube(id) {
+  const r = await captureCaptions(id);
+  if (!r.ok) return { why: whyNoCaptions(r) };
+  const dict = await getDictMap();
+  const lines = normalizeLines(parseCaptions(r.text)).slice(0, 3000);
+  if (!lines.length) return { why: "The captions were empty." };
+  await warnNoDict();
+  return { lesson: makeLesson({ id, title: r.title || id, source: "youtube", track: r.track, lines }, dict, new Date()) };
+}
+
+// A lesson made without the dictionary (offline the first time) has Chinese words with no pinyin.
+// When the dictionary is there later, split those lines again and save.
+async function withReadings(lesson) {
+  if (!lesson) return lesson;
+  const cjk = /[\u3400-\u9fff]/;
+  const bad = lesson.lines.filter(x => x.w.some(w => cjk.test(w[0]) && !w[1]));
+  if (!bad.length) return lesson;
+  const dict = await getDictMap();
+  if (!dict.size) return lesson;
+  for (const line of bad) {
+    const tokens = segment(line.w.map(w => w[0]).join(""), dict);
+    line.w = tokens.map((t, j) => [t, readingOf(tokens, j, dict)]);
+  }
+  saveLesson(lesson);
+  return lesson;
+}
+async function warnNoDict() {
+  if ((await getDictMap()).size) return;
+  await info("No pinyin yet", "The dictionary could not be downloaded, so this lesson has no pinyin. Open it again when online: the pinyin is added then.");
+}
+
+// ---------- .srt / .vtt import ----------
+async function askLink(message) {
+  const a = new Alert();
+  a.title = "YouTube link";
+  a.message = message;
+  a.addTextField("https://youtu.be/...", Pasteboard.paste() || "");
+  a.addAction("OK");
+  a.addCancelAction("Cancel");
+  if ((await a.present()) < 0) return null;
+  return videoId(a.textFieldValue(0));
+}
+async function importSubtitles(path, id) {
+  let text = null;
+  if (!path) {
+    try { path = await DocumentPicker.openFile(); } catch (e) { return null; } // cancelled
+    if (Array.isArray(path)) path = path[0];
+    if (!path) return null;
+  }
+  path = String(path);
+  try {
+    const lf = FileManager.local();
+    const f = lf.fileExists(path) ? lf : fm;
+    // fileSize is in KB.
+    if (f.fileExists(path) && f.fileSize(path) > 3000) { await info("File too big", "Subtitle files are much smaller than 3 MB. Pick an .srt or .vtt file."); return null; }
+    text = f === lf ? lf.readString(path) : await readText(path, true);
+  } catch (e) { text = null; }
+  if (!text) { await info("Could not read the file", "Pick an .srt or .vtt file."); return null; }
+  const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
+  if (!lines.length) { await info("No lines found", "The file is not an .srt or .vtt subtitle file."); return null; }
+  id = id || await askLink("Which video is this subtitle file for? Paste its link.");
+  if (!id) return null;
+  const title = String(path).split("/").pop().replace(/\.(srt|vtt|txt)$/i, "");
+  await warnNoDict();
+  const lesson = makeLesson({ id, title, source: "file", track: null, lines }, await getDictMap(), new Date());
+  saveLesson(lesson);
+  return lesson;
+}
+
+// ---------- the practice page ----------
+async function practice(lesson, settings, theme) {
+  const wv = new WebView();
+  let busy = Promise.resolve();
+  const js = code => wv.evaluateJavaScript(code, false);
+  const json = o => JSON.stringify(o).replace(/</g, "\\u003c");
+  async function handle(a) {
+    let m;
+    if ((m = a.match(/^look:(\d+):(.+)$/))) {
+      const dict = await getDict();
+      const entries = dictEntries(dict, m[2]);
+      const note = !dict ? "The dictionary needs the internet the first time." : entries.length ? "" : "Not in the dictionary.";
+      await js("showCard(" + json({ word: m[2], entries, note }) + ")");
+    } else if ((m = a.match(/^save:(.+)$/))) {
+      const word = m[1];
+      let old;
+      try { old = (await readText(MYWORDS, true)) || ""; }
+      catch (e) { await info("Not saved", "Could not read your words file from iCloud. Try again when online."); return; }
+      if (old.split("\n").some(l => l.split("|")[0].trim() === word)) return;
+      const e = dictEntries(await getDict(), word)[0] || { pinyin: "", meaning: "" };
+      fm.writeString(MYWORDS, old.replace(/\n?$/, old ? "\n" : "") + [word, e.pinyin, e.meaning.split(";")[0].trim()].join(" | ") + "\n");
+    } else if ((m = a.match(/^fix:(\d+):(\d+)$/))) {
+      const li = Number(m[1]), wi = Number(m[2]);
+      const w = lesson.lines[li] && lesson.lines[li].w[wi];
+      if (!w) return;
+      const options = readingOptions(await getDict(), w[0], w[1]);
+      const a2 = new Alert();
+      a2.title = w[0] + " " + w[1];
+      a2.message = "Choose the reading for this line.";
+      options.forEach(o => a2.addAction(o.pinyin + (o.pinyin === w[1] ? " (now)" : "") + (o.meaning ? "  " + o.meaning : "")));
+      a2.addAction("Type it");
+      a2.addCancelAction("Cancel");
+      const i = await a2.presentSheet();
+      let py = null;
+      if (i >= 0 && i < options.length) py = options[i].pinyin;
+      else if (i === options.length) {
+        const t = new Alert();
+        t.title = w[0];
+        t.addTextField("pinyin", w[1]);
+        t.addAction("Save");
+        t.addCancelAction("Cancel");
+        if ((await t.present()) === 0) py = t.textFieldValue(0).trim();
+      }
+      if (py === null) return;
+      w[1] = py;
+      saveLesson(lesson);
+      await js("setWord(" + li + "," + wi + "," + json(py) + ")");
+    } else if ((m = a.match(/^pos:(\d+)$/))) {
+      lesson.last = Number(m[1]);
+      saveLesson(lesson);
+    } else if ((m = a.match(/^set:(\w+):(.*)$/))) {
+      const k = m[1], v = m[2];
+      if (!(k in SHADOW_DEFAULTS)) return;
+      settings[k] = typeof SHADOW_DEFAULTS[k] === "boolean" ? v === "true" : Number(v);
+      saveSettings(settings);
+    }
+  }
+  wv.shouldAllowRequest = req => {
+    const u = String((req && req.url) || "");
+    if (!u.startsWith("shadow://")) return true;
+    const a = decodeURIComponent(u.slice(9));
+    busy = busy.then(() => handle(a)).catch(e => console.log("action failed: " + e));
+    return false;
+  };
+  await wv.loadHTML(practiceHTML(lesson, settings, theme), PAGE_BASE);
+  await wv.present(true);
+  await busy;
+}
+
+// ---------- library ----------
+async function listLessons() {
+  const out = [];
+  let names = [];
+  try { names = fm.listContents(DIR); } catch (e) {}
+  for (const n of names) {
+    if (!/^[A-Za-z0-9_-]{11}\.json$/.test(n)) continue;
+    const id = n.slice(0, 11);
+    const l = cleanLesson(await readJSON(fm.joinPath(DIR, n), null), id);
+    if (l) out.push({ id, title: l.title, n: l.lines.length, last: l.last || 0, mtime: fm.modificationDate(fm.joinPath(DIR, n)) });
+  }
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+
+// Returns a lesson to open, or null.
+async function library() {
+  const lessons = await listLessons();
+  const a = new Alert();
+  a.title = "Chinese Shadowing";
+  a.message = lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.";
+  a.addAction("Paste YouTube link");
+  a.addAction("Import .srt / .vtt file");
+  for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
+  if (lessons.length) a.addDestructiveAction("Delete a lesson");
+  a.addCancelAction("Close");
+  const i = await a.presentSheet();
+  if (i < 0) return null;
+  if (i === 0) {
+    const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
+    return id ? await openVideo(id) : null;
+  }
+  if (i === 1) return await importSubtitles(null, null);
+  if (i - 2 < lessons.length) return await withReadings(await loadLesson(lessons[i - 2].id));
+  const d = new Alert();
+  d.title = "Delete which lesson?";
+  lessons.forEach(l => d.addDestructiveAction(l.title));
+  d.addCancelAction("Cancel");
+  const k = await d.presentSheet();
+  if (k >= 0) fm.remove(lessonPath(lessons[k].id));
+  return null;
+}
+
+async function openVideo(id) {
+  const old = await loadLesson(id);
+  if (old) return await withReadings(old);
+  const r = await lessonFromYouTube(id);
+  if (r.lesson) { saveLesson(r.lesson); return r.lesson; }
+  const a = new Alert();
+  a.title = "No Chinese captions";
+  a.message = r.why + " You can import an .srt or .vtt file for this video instead.";
+  a.addAction("Import .srt / .vtt file");
+  a.addCancelAction("Cancel");
+  if ((await a.present()) === 0) return await importSubtitles(null, id);
+  return null;
+}
+
+// ---------- run ----------
+const settings = Object.assign({}, SHADOW_DEFAULTS, await readJSON(SETTINGS_FILE, {}));
+const themeName = ((await readText(THEME_FILE)) || "green").trim();
+const theme = THEMES[themeName] || THEMES.green;
+const sharedFile = (args.fileURLs || []).find(f => /\.(srt|vtt)$/i.test(f));
+const sharedText = [...(args.urls || []), ...(args.plainTexts || [])].join(" ");
+let lesson = null;
+if (sharedFile) lesson = await importSubtitles(sharedFile, null);
+else if (videoId(sharedText)) lesson = await openVideo(videoId(sharedText));
+else lesson = await library();
+if (lesson) await practice(lesson, settings, theme);
+Script.complete();

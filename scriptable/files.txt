@@ -7,5 +7,6 @@ Write.js
 Write 2.js
 Write Saved.js
 Write Colours.js
+Chinese Shadowing.js
 radicals.txt
 Install.js

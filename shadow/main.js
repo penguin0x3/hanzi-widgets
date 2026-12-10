@@ -1,0 +1,410 @@
+// ---------- Chinese Shadowing: the script (input, captions, lessons, library, page actions) ----------
+// Lessons live in iCloud Drive > Scriptable > shadow/<video id>.json, settings in shadow/settings.json.
+const fm = FileManager.iCloud();
+const DOCS = fm.documentsDirectory();
+const DIR = fm.joinPath(DOCS, "shadow");
+const SETTINGS_FILE = fm.joinPath(DIR, "settings.json");
+const MYWORDS = fm.joinPath(DOCS, "mywords.txt");
+const THEME_FILE = fm.joinPath(fm.joinPath(DOCS, "hanzi-write"), "theme.txt");
+const THEMES = {
+  green: { bg: "#EEF7E8", fg: "#1E2A22", accent: "#108652", accent2: "#97DF67", muted: "#6B7F72" },
+  coral: { bg: "#DED9D3", fg: "#1F2633", accent: "#3E5889", accent2: "#EF6A45", muted: "#6E6A66" },
+};
+const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: false, gap: 1 };
+// The page is loaded with this base URL, so the YouTube player sees a normal web origin.
+const PAGE_BASE = "https://localhost";
+
+if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
+
+// null: the file is not there (or could not be read, when strict is false).
+// With strict, a file that is there but cannot be read throws, so it is never overwritten by mistake.
+async function readText(p, strict) {
+  if (!fm.fileExists(p)) return null;
+  try { await fm.downloadFileFromiCloud(p); return fm.readString(p); } catch (e) { if (strict) throw e; return null; }
+}
+async function readJSON(p, fallback) {
+  const t = await readText(p);
+  if (!t) return fallback;
+  try { return JSON.parse(t); } catch (e) { return fallback; }
+}
+const lessonPath = id => fm.joinPath(DIR, id + ".json");
+// Keep only lines that can be played and shown; null when nothing is left.
+function cleanLesson(l, id) {
+  if (!l || !Array.isArray(l.lines)) return null;
+  const lines = l.lines.filter(x => x && isFinite(x.s) && isFinite(x.e) && Array.isArray(x.w) &&
+    x.w.every(w => Array.isArray(w) && typeof w[0] === "string"));
+  if (!lines.length) return null;
+  const last = Number(l.last);
+  return Object.assign({}, l, { id: id || l.id, title: String(l.title || id || ""), lines, last: last >= 0 && last < lines.length ? Math.floor(last) : 0 });
+}
+async function loadLesson(id) {
+  return cleanLesson(await readJSON(lessonPath(id), null), id);
+}
+const saveLesson = l => fm.writeString(lessonPath(l.id), JSON.stringify(l));
+const saveSettings = s => fm.writeString(SETTINGS_FILE, JSON.stringify(s));
+
+async function info(title, message) {
+  const a = new Alert();
+  a.title = title;
+  a.message = message || "";
+  a.addAction("OK");
+  await a.present();
+}
+
+// ---------- dictionary (dict.txt, the same file Hourly Words and Write use) ----------
+const DICT_URL = "https://raw.githubusercontent.com/penguin0x3/hanzi-widgets/main/data/dict.txt";
+let dictText = null, dictMap = null;
+async function getDict() {
+  if (dictText) return dictText;
+  const p = fm.joinPath(DOCS, "dict.txt");
+  dictText = await readText(p);
+  if (!dictText || dictText.length < 100000) {
+    try {
+      const r = new Request(DICT_URL);
+      r.timeoutInterval = 60;
+      const t = await r.loadString();
+      if (t && t.length > 100000) { fm.writeString(p, t); dictText = t; }
+    } catch (e) {}
+  }
+  if (!dictText || dictText.length < 100000) dictText = "";
+  return dictText;
+}
+async function getDictMap() {
+  if (!dictMap) dictMap = buildDict(await getDict());
+  return dictMap;
+}
+// Every "word<TAB>pinyin<TAB>meanings" line for a word (some words have 2 or 3 readings).
+function dictEntries(dict, word) {
+  const out = [];
+  if (!dict || !word) return out;
+  let i = dict.startsWith(word + "\t") ? 0 : dict.indexOf("\n" + word + "\t");
+  while (i >= 0 && out.length < 4) {
+    const start = dict[i] === "\n" ? i + 1 : i;
+    const end = dict.indexOf("\n", start);
+    const p = dict.slice(start, end < 0 ? undefined : end).split("\t");
+    out.push({ pinyin: p[1] || "", meaning: p[2] || "" });
+    i = end < 0 ? -1 : dict.indexOf("\n" + word + "\t", end);
+  }
+  return out;
+}
+
+// dict.txt keeps one reading per word, so common characters with several readings are listed here
+// for "fix a reading" (long press a word).
+const POLYPHONES = {
+  "了": "le liǎo", "的": "de dí dì", "得": "de dé děi", "着": "zhe zháo zhuó zhāo", "地": "de dì", "行": "xíng háng",
+  "长": "cháng zhǎng", "还": "hái huán", "重": "zhòng chóng", "好": "hǎo hào", "为": "wèi wéi", "便": "biàn pián",
+  "觉": "jué jiào", "都": "dōu dū", "只": "zhǐ zhī", "种": "zhǒng zhòng", "干": "gàn gān", "少": "shǎo shào",
+  "数": "shù shǔ", "教": "jiāo jiào", "应": "yīng yìng", "调": "diào tiáo", "发": "fā fà", "和": "hé huò hè hú",
+  "差": "chà chā chāi", "当": "dāng dàng", "空": "kōng kòng", "乐": "lè yuè", "难": "nán nàn", "相": "xiāng xiàng",
+  "看": "kàn kān", "要": "yào yāo", "给": "gěi jǐ", "背": "bèi bēi", "处": "chù chǔ", "角": "jiǎo jué",
+  "量": "liàng liáng", "没": "méi mò", "藏": "cáng zàng", "转": "zhuǎn zhuàn", "假": "jiǎ jià", "降": "jiàng xiáng",
+  "一": "yī yí yì", "不": "bù bú", "啊": "a ā á ǎ à", "吗": "ma má mǎ", "么": "me ma", "呢": "ne ní", "吧": "ba bā",
+  "大": "dà dài", "中": "zhōng zhòng", "只要": "zhǐyào", "传": "chuán zhuàn", "朝": "cháo zhāo", "参": "cān shēn",
+};
+function readingOptions(dict, word, now) {
+  const out = [];
+  const add = (pinyin, meaning) => { if (pinyin && !out.some(o => o.pinyin === pinyin)) out.push({ pinyin, meaning: meaning || "" }); };
+  for (const e of dictEntries(dict, word)) add(e.pinyin, e.meaning.split(";")[0]);
+  for (const p of (POLYPHONES[word] || "").split(" ")) add(p, "");
+  return out.filter(o => o.pinyin !== now).concat(out.filter(o => o.pinyin === now));
+}
+
+// ---------- captions from YouTube ----------
+// YouTube only gives captions to a real browser now, so the video page is opened in a
+// WebView. The page's own player is asked to turn on Chinese captions, and the answer
+// to that request is kept. Nothing is downloaded but the caption text.
+function captureJS(pickSrc) {
+  return `
+(function () {
+  ${pickSrc}
+  const done = o => completion(JSON.stringify(o));
+  window.__cap = window.__cap || [];
+  const keep = (url, text) => { if (/timedtext/.test(url) && text && text.length > 20) window.__cap.push({ url: String(url), text: text }); };
+  if (!window.__hooked) {
+    window.__hooked = true;
+    const of = window.fetch;
+    window.fetch = function (input) {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      return of.apply(this, arguments).then(r => { if (/timedtext/.test(url)) r.clone().text().then(t => keep(url, t)); return r; });
+    };
+    const oo = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, url) { this.__url = url; return oo.apply(this, arguments); };
+    const os = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () {
+      this.addEventListener("load", () => {
+        try {
+          const r = this.response;
+          keep(this.__url || this.responseURL, typeof r === "string" ? r : r instanceof ArrayBuffer ? new TextDecoder().decode(r) : r ? JSON.stringify(r) : "");
+        } catch (e) {}
+      });
+      return os.apply(this, arguments);
+    };
+  }
+  const t0 = Date.now();
+  let track = null, tracks = [];
+  const title = () => (document.title || "").replace(/\\s*-\\s*YouTube\\s*$/, "").trim();
+  const tick = setInterval(() => {
+    const p = document.getElementById("movie_player");
+    const ad = !!document.querySelector(".ad-showing");
+    if (p && p.getOption) {
+      try { p.mute(); if (p.getPlayerState && p.getPlayerState() !== 1) p.playVideo(); } catch (e) {}
+      try { p.loadModule("captions"); tracks = p.getOption("captions", "tracklist") || []; } catch (e) {}
+      if (!track && tracks.length) {
+        track = pickTrack(tracks);
+        // Off, then on: if the player already showed these captions, this makes it ask again.
+        if (track) { try { p.setOption("captions", "track", {}); p.setOption("captions", "track", track); } catch (e) {} }
+      }
+    }
+    const got = track && window.__cap.find(c => { try { const u = new URL(c.url, location.href); return u.searchParams.get("lang") === track.languageCode && !u.searchParams.get("tlang"); } catch (e) { return false; } });
+    const noZh = tracks.length && !track && Date.now() - t0 > 4000;
+    if (got || noZh || Date.now() - t0 > ${"${WAIT}"}) {
+      clearInterval(tick);
+      try { p && p.pauseVideo(); } catch (e) {}
+      done({ ok: !!got, text: got ? got.text : "", title: title(), ad: ad, tracks: tracks.length,
+             track: track ? track.languageCode + (track.kind === "asr" ? " (auto)" : "") : null, player: !!(p && p.getOption) });
+    }
+  }, 500);
+})();`;
+}
+
+// Two pages are tried: the mobile page (what Safari on the iPhone gets) and the desktop page.
+// If an ad blocks the captions, the user can open the page, skip the ad and come back.
+const CAPTION_PAGES = ["https://m.youtube.com/watch?v=", "https://www.youtube.com/watch?app=desktop&v="];
+async function captureCaptions(id) {
+  const js = wait => captureJS(preferredTrack.toString() + "\n" + pickTrack.toString()).replace("${WAIT}", String(wait));
+  let r = null;
+  for (const page of CAPTION_PAGES) {
+    const wv = new WebView();
+    try {
+      await wv.loadURL(page + id);
+      r = JSON.parse(await wv.evaluateJavaScript(js(25000), true));
+    } catch (e) { r = { ok: false, player: false, tracks: 0, track: null }; continue; }
+    if (!r.ok && r.ad) {
+      const a = new Alert();
+      a.title = "An ad is playing";
+      a.message = "Captions load after the ad. Tap Open, skip or wait for the ad, then tap Done (top left).";
+      a.addAction("Open");
+      a.addCancelAction("Cancel");
+      if ((await a.present()) !== 0) return r;
+      await wv.present(false);
+      try { r = JSON.parse(await wv.evaluateJavaScript(js(15000), true)); } catch (e) { continue; }
+    }
+    // Stop when it worked, or when the video clearly has no Chinese captions.
+    if (r.ok || (r.player && r.tracks && !r.track)) return r;
+  }
+  return r;
+}
+
+function whyNoCaptions(r) {
+  if (!r.player) return "The video page did not load. Check the internet and the link.";
+  if (r.track) return "The video has Chinese captions (" + r.track + "), but YouTube did not send them to Scriptable.";
+  if (r.tracks) return "This video has captions, but none in Chinese.";
+  return "This video has no captions.";
+}
+
+async function lessonFromYouTube(id) {
+  const r = await captureCaptions(id);
+  if (!r.ok) return { why: whyNoCaptions(r) };
+  const dict = await getDictMap();
+  const lines = normalizeLines(parseCaptions(r.text)).slice(0, 3000);
+  if (!lines.length) return { why: "The captions were empty." };
+  await warnNoDict();
+  return { lesson: makeLesson({ id, title: r.title || id, source: "youtube", track: r.track, lines }, dict, new Date()) };
+}
+
+// A lesson made without the dictionary (offline the first time) has Chinese words with no pinyin.
+// When the dictionary is there later, split those lines again and save.
+async function withReadings(lesson) {
+  if (!lesson) return lesson;
+  const cjk = /[\u3400-\u9fff]/;
+  const bad = lesson.lines.filter(x => x.w.some(w => cjk.test(w[0]) && !w[1]));
+  if (!bad.length) return lesson;
+  const dict = await getDictMap();
+  if (!dict.size) return lesson;
+  for (const line of bad) {
+    const tokens = segment(line.w.map(w => w[0]).join(""), dict);
+    line.w = tokens.map((t, j) => [t, readingOf(tokens, j, dict)]);
+  }
+  saveLesson(lesson);
+  return lesson;
+}
+async function warnNoDict() {
+  if ((await getDictMap()).size) return;
+  await info("No pinyin yet", "The dictionary could not be downloaded, so this lesson has no pinyin. Open it again when online: the pinyin is added then.");
+}
+
+// ---------- .srt / .vtt import ----------
+async function askLink(message) {
+  const a = new Alert();
+  a.title = "YouTube link";
+  a.message = message;
+  a.addTextField("https://youtu.be/...", Pasteboard.paste() || "");
+  a.addAction("OK");
+  a.addCancelAction("Cancel");
+  if ((await a.present()) < 0) return null;
+  return videoId(a.textFieldValue(0));
+}
+async function importSubtitles(path, id) {
+  let text = null;
+  if (!path) {
+    try { path = await DocumentPicker.openFile(); } catch (e) { return null; } // cancelled
+    if (Array.isArray(path)) path = path[0];
+    if (!path) return null;
+  }
+  path = String(path);
+  try {
+    const lf = FileManager.local();
+    const f = lf.fileExists(path) ? lf : fm;
+    // fileSize is in KB.
+    if (f.fileExists(path) && f.fileSize(path) > 3000) { await info("File too big", "Subtitle files are much smaller than 3 MB. Pick an .srt or .vtt file."); return null; }
+    text = f === lf ? lf.readString(path) : await readText(path, true);
+  } catch (e) { text = null; }
+  if (!text) { await info("Could not read the file", "Pick an .srt or .vtt file."); return null; }
+  const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
+  if (!lines.length) { await info("No lines found", "The file is not an .srt or .vtt subtitle file."); return null; }
+  id = id || await askLink("Which video is this subtitle file for? Paste its link.");
+  if (!id) return null;
+  const title = String(path).split("/").pop().replace(/\.(srt|vtt|txt)$/i, "");
+  await warnNoDict();
+  const lesson = makeLesson({ id, title, source: "file", track: null, lines }, await getDictMap(), new Date());
+  saveLesson(lesson);
+  return lesson;
+}
+
+// ---------- the practice page ----------
+async function practice(lesson, settings, theme) {
+  const wv = new WebView();
+  let busy = Promise.resolve();
+  const js = code => wv.evaluateJavaScript(code, false);
+  const json = o => JSON.stringify(o).replace(/</g, "\\u003c");
+  async function handle(a) {
+    let m;
+    if ((m = a.match(/^look:(\d+):(.+)$/))) {
+      const dict = await getDict();
+      const entries = dictEntries(dict, m[2]);
+      const note = !dict ? "The dictionary needs the internet the first time." : entries.length ? "" : "Not in the dictionary.";
+      await js("showCard(" + json({ word: m[2], entries, note }) + ")");
+    } else if ((m = a.match(/^save:(.+)$/))) {
+      const word = m[1];
+      let old;
+      try { old = (await readText(MYWORDS, true)) || ""; }
+      catch (e) { await info("Not saved", "Could not read your words file from iCloud. Try again when online."); return; }
+      if (old.split("\n").some(l => l.split("|")[0].trim() === word)) return;
+      const e = dictEntries(await getDict(), word)[0] || { pinyin: "", meaning: "" };
+      fm.writeString(MYWORDS, old.replace(/\n?$/, old ? "\n" : "") + [word, e.pinyin, e.meaning.split(";")[0].trim()].join(" | ") + "\n");
+    } else if ((m = a.match(/^fix:(\d+):(\d+)$/))) {
+      const li = Number(m[1]), wi = Number(m[2]);
+      const w = lesson.lines[li] && lesson.lines[li].w[wi];
+      if (!w) return;
+      const options = readingOptions(await getDict(), w[0], w[1]);
+      const a2 = new Alert();
+      a2.title = w[0] + " " + w[1];
+      a2.message = "Choose the reading for this line.";
+      options.forEach(o => a2.addAction(o.pinyin + (o.pinyin === w[1] ? " (now)" : "") + (o.meaning ? "  " + o.meaning : "")));
+      a2.addAction("Type it");
+      a2.addCancelAction("Cancel");
+      const i = await a2.presentSheet();
+      let py = null;
+      if (i >= 0 && i < options.length) py = options[i].pinyin;
+      else if (i === options.length) {
+        const t = new Alert();
+        t.title = w[0];
+        t.addTextField("pinyin", w[1]);
+        t.addAction("Save");
+        t.addCancelAction("Cancel");
+        if ((await t.present()) === 0) py = t.textFieldValue(0).trim();
+      }
+      if (py === null) return;
+      w[1] = py;
+      saveLesson(lesson);
+      await js("setWord(" + li + "," + wi + "," + json(py) + ")");
+    } else if ((m = a.match(/^pos:(\d+)$/))) {
+      lesson.last = Number(m[1]);
+      saveLesson(lesson);
+    } else if ((m = a.match(/^set:(\w+):(.*)$/))) {
+      const k = m[1], v = m[2];
+      if (!(k in SHADOW_DEFAULTS)) return;
+      settings[k] = typeof SHADOW_DEFAULTS[k] === "boolean" ? v === "true" : Number(v);
+      saveSettings(settings);
+    }
+  }
+  wv.shouldAllowRequest = req => {
+    const u = String((req && req.url) || "");
+    if (!u.startsWith("shadow://")) return true;
+    const a = decodeURIComponent(u.slice(9));
+    busy = busy.then(() => handle(a)).catch(e => console.log("action failed: " + e));
+    return false;
+  };
+  await wv.loadHTML(practiceHTML(lesson, settings, theme), PAGE_BASE);
+  await wv.present(true);
+  await busy;
+}
+
+// ---------- library ----------
+async function listLessons() {
+  const out = [];
+  let names = [];
+  try { names = fm.listContents(DIR); } catch (e) {}
+  for (const n of names) {
+    if (!/^[A-Za-z0-9_-]{11}\.json$/.test(n)) continue;
+    const id = n.slice(0, 11);
+    const l = cleanLesson(await readJSON(fm.joinPath(DIR, n), null), id);
+    if (l) out.push({ id, title: l.title, n: l.lines.length, last: l.last || 0, mtime: fm.modificationDate(fm.joinPath(DIR, n)) });
+  }
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+
+// Returns a lesson to open, or null.
+async function library() {
+  const lessons = await listLessons();
+  const a = new Alert();
+  a.title = "Chinese Shadowing";
+  a.message = lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.";
+  a.addAction("Paste YouTube link");
+  a.addAction("Import .srt / .vtt file");
+  for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
+  if (lessons.length) a.addDestructiveAction("Delete a lesson");
+  a.addCancelAction("Close");
+  const i = await a.presentSheet();
+  if (i < 0) return null;
+  if (i === 0) {
+    const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
+    return id ? await openVideo(id) : null;
+  }
+  if (i === 1) return await importSubtitles(null, null);
+  if (i - 2 < lessons.length) return await withReadings(await loadLesson(lessons[i - 2].id));
+  const d = new Alert();
+  d.title = "Delete which lesson?";
+  lessons.forEach(l => d.addDestructiveAction(l.title));
+  d.addCancelAction("Cancel");
+  const k = await d.presentSheet();
+  if (k >= 0) fm.remove(lessonPath(lessons[k].id));
+  return null;
+}
+
+async function openVideo(id) {
+  const old = await loadLesson(id);
+  if (old) return await withReadings(old);
+  const r = await lessonFromYouTube(id);
+  if (r.lesson) { saveLesson(r.lesson); return r.lesson; }
+  const a = new Alert();
+  a.title = "No Chinese captions";
+  a.message = r.why + " You can import an .srt or .vtt file for this video instead.";
+  a.addAction("Import .srt / .vtt file");
+  a.addCancelAction("Cancel");
+  if ((await a.present()) === 0) return await importSubtitles(null, id);
+  return null;
+}
+
+// ---------- run ----------
+const settings = Object.assign({}, SHADOW_DEFAULTS, await readJSON(SETTINGS_FILE, {}));
+const themeName = ((await readText(THEME_FILE)) || "green").trim();
+const theme = THEMES[themeName] || THEMES.green;
+const sharedFile = (args.fileURLs || []).find(f => /\.(srt|vtt)$/i.test(f));
+const sharedText = [...(args.urls || []), ...(args.plainTexts || [])].join(" ");
+let lesson = null;
+if (sharedFile) lesson = await importSubtitles(sharedFile, null);
+else if (videoId(sharedText)) lesson = await openVideo(videoId(sharedText));
+else lesson = await library();
+if (lesson) await practice(lesson, settings, theme);
+Script.complete();

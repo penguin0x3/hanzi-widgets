@@ -59,6 +59,20 @@ The **Write** button on the word and radical pages opens Write on just that char
 
 Write needs internet the first time it shows a character. After that, the characters you wrote also work offline. It does not change your widgets, settings or progress.
 
+## Chinese Shadowing (shadow with YouTube)
+
+1. In the YouTube app, open a video with Chinese captions (the CC button shows Chinese).
+2. Tap **Share**, then **More**, then **Run Script** (Scriptable), then **Chinese Shadowing**. Or copy the link, run **Chinese Shadowing** in Scriptable and tap **Paste YouTube link**.
+3. Wait a few seconds. If an ad plays, the script asks you to open the page: skip or wait for the ad, tap **Done**, and it goes on.
+4. The lesson opens: the video on top, the lines below with pinyin.
+   - Tap a line to play it. **Repeat** plays it again; hold **Repeat** to loop it.
+   - Turn on **Shadow**: after each line the video waits (the line length plus 1 second) so you can say it, then plays the next line.
+   - **0.5x / 0.75x / 1x** change the speed. **Pinyin** and **Hanzi** hide a row.
+   - Tap a word for its meaning, **Listen** and **Save** (it goes to your words, like Add Word). Hold a word to change its pinyin.
+5. Next time, run **Chinese Shadowing** with no link: your lessons are listed and open at the line where you stopped.
+
+No Chinese captions? Get an .srt or .vtt file for the video, then in Chinese Shadowing tap **Import .srt / .vtt file** (or share the file to Chinese Shadowing) and paste the video link.
+
 ## Add your own words
 
 - **From any app:** select a Chinese word (in Pleco, Safari, WeChat...), tap **Share**, then **Run Script** (Scriptable), then **Add Word**. Pinyin and meaning are filled in. Tap **Save**.

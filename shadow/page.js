@@ -1,0 +1,452 @@
+"use strict";
+
+var DEFAULT_SETTINGS = { showPinyin: true, showHanzi: true, speed: 1, shadow: false, gap: 1 };
+var DEFAULT_THEME = { bg: "#EEF7E8", fg: "#1E2A22", accent: "#108652", accent2: "#97DF67", muted: "#6B7F72" };
+
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function practiceHTML(lesson, settings, theme) {
+  var s = {};
+  var k;
+  for (k in DEFAULT_SETTINGS) s[k] = DEFAULT_SETTINGS[k];
+  if (settings) for (k in settings) if (Object.prototype.hasOwnProperty.call(settings, k)) s[k] = settings[k];
+  var t = {};
+  for (k in DEFAULT_THEME) t[k] = DEFAULT_THEME[k];
+  if (theme) for (k in theme) if (Object.prototype.hasOwnProperty.call(theme, k)) t[k] = theme[k];
+
+  lesson = lesson || { id: "", title: "", last: 0, lines: [] };
+  var lines = lesson.lines || [];
+  var startLine = 0;
+  if (typeof lesson.last === "number" && lesson.last >= 0 && lesson.last < lines.length) startLine = Math.floor(lesson.last);
+
+  var wordsHtml = "";
+  var linesHtml = "";
+  for (var i = 0; i < lines.length; i++) {
+    var ws = lines[i].w || [];
+    wordsHtml = "";
+    for (var j = 0; j < ws.length; j++) {
+      var word = ws[j][0] == null ? "" : String(ws[j][0]);
+      var py = ws[j][1] == null ? "" : String(ws[j][1]);
+      // A Chinese word with no pinyin yet still gets a ruby, so it can be tapped and fixed.
+      if (py || /[㐀-鿿]/.test(word)) {
+        wordsHtml += '<span class="w" data-line="' + i + '" data-wi="' + j + '"><ruby><span class="hz">' + escHtml(word) + "</span><rt>" + escHtml(py) + "</rt></ruby></span>";
+      } else if (word === " ") {
+        wordsHtml += '<span class="wsp"> </span>';
+      } else {
+        wordsHtml += '<span class="w punct" data-line="' + i + '" data-wi="' + j + '"><span class="hz">' + escHtml(word) + "</span></span>";
+      }
+    }
+    linesHtml += '<div class="line" data-line="' + i + '"><div class="words">' + wordsHtml + '</div><div class="sbar"><div class="sfill"></div></div></div>';
+  }
+
+  var lessonJson = JSON.stringify(lesson).replace(/</g, "\\u003c");
+  var settingsJson = JSON.stringify(s).replace(/</g, "\\u003c");
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${escHtml(lesson.title || "Shadow")}</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:${t.bg};color:${t.fg};font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
+#playerWrap{position:sticky;top:0;z-index:30;background:#000}
+#playerWrap .ratio{width:100%;aspect-ratio:16/9;background:#000}
+#playerWrap iframe{width:100%;height:100%;display:block;border:0}
+#banner{display:none;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 14px}
+#banner.show{display:block}
+#title{font-size:15px;font-weight:600;line-height:1.3;padding:10px 14px 2px;color:${t.fg}}
+#lines{padding:6px 10px 190px}
+.line{border-radius:12px;padding:12px 12px 14px;margin:6px 0;background:rgba(255,255,255,.45);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.line.active{background:${t.accent2};outline:2px solid ${t.accent}}
+.words{line-height:1.9;word-break:break-word}
+.w{display:inline-block;padding:2px 1px;border-radius:6px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.w:active{background:rgba(0,0,0,.08)}
+ruby{ruby-align:center}
+.hz{font-size:24px;line-height:1.25}
+rt{font-size:13px;line-height:1.2;color:${t.fg};opacity:.85}
+.punct .hz{font-size:24px}
+.wsp{white-space:pre}
+body.hide-pinyin rt{display:none}
+body.hide-hanzi .hz{visibility:hidden}
+.sbar{display:none;height:8px;border-radius:99px;background:rgba(0,0,0,.18);overflow:hidden;margin-top:10px}
+.sbar.on{display:block}
+.sfill{height:100%;width:100%;background:${t.accent};border-radius:99px}
+#card{display:none;position:fixed;left:10px;right:10px;bottom:calc(118px + env(safe-area-inset-bottom));z-index:50;background:#fff;color:${t.fg};border:2px solid ${t.accent};border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+#card.show{display:block}
+#cardWord{font-size:26px;font-weight:700;line-height:1.2}
+.cardEntry{font-size:15px;line-height:1.45;margin-top:6px}
+.cardEntry b{font-weight:600}
+#cardNote{font-size:13px;color:${t.muted};margin-top:6px;line-height:1.4}
+.cardBtns{display:flex;gap:10px;margin-top:12px}
+.cardBtns button{flex:1;min-height:44px;font-size:16px}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:${t.bg};border-top:1.5px solid ${t.muted};padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+.row{display:flex;gap:8px;align-items:stretch}
+.row+.row{margin-top:8px}
+button{appearance:none;-webkit-appearance:none;border:1.5px solid ${t.accent};background:#fff;color:${t.fg};border-radius:10px;font-size:15px;font-weight:600;padding:8px 6px;min-height:44px;flex:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.on{background:${t.accent};color:#fff}
+button.loopOn{background:${t.accent2};border-color:${t.accent};color:${t.fg}}
+#playBtn{background:${t.accent};color:#fff;flex:1.4}
+.small{font-size:13px;flex:.8}
+</style>
+</head>
+<body>
+<div id="playerWrap"><div class="ratio" id="ytBox"><div id="player"></div></div></div>
+<div id="banner" role="alert"></div>
+<div id="title">${escHtml(lesson.title || "")}</div>
+<div id="lines">${linesHtml}</div>
+<div id="card">
+  <div id="cardWord"></div>
+  <div id="cardEntries"></div>
+  <div id="cardNote"></div>
+  <div class="cardBtns"><button id="listenBtn" type="button">Listen</button><button id="saveBtn" type="button">Save</button><button id="closeBtn" type="button">Close</button></div>
+</div>
+<div id="bar">
+  <div class="row">
+    <button id="prevBtn" type="button">Prev</button>
+    <button id="playBtn" type="button">Play</button>
+    <button id="nextBtn" type="button">Next</button>
+    <button id="repeatBtn" type="button">Repeat</button>
+  </div>
+  <div class="row">
+    <button class="spd small" data-speed="0.5" type="button">0.5x</button>
+    <button class="spd small" data-speed="0.75" type="button">0.75x</button>
+    <button class="spd small" data-speed="1" type="button">1x</button>
+    <button id="shadowBtn" class="small" type="button">Shadow</button>
+    <button id="pinyinBtn" class="small" type="button">Pinyin</button>
+    <button id="hanziBtn" class="small" type="button">Hanzi</button>
+  </div>
+</div>
+<script>var LESSON=${lessonJson};var INIT_SETTINGS=${settingsJson};var START_LINE=${startLine};</script>
+<script>
+window.__actions=[];
+var settings={showPinyin:INIT_SETTINGS.showPinyin!==false,showHanzi:INIT_SETTINGS.showHanzi!==false,speed:Number(INIT_SETTINGS.speed)||1,shadow:!!INIT_SETTINGS.shadow,gap:(typeof INIT_SETTINGS.gap==="number"?INIT_SETTINGS.gap:1)};
+var lines=(LESSON&&LESSON.lines)||[];
+var cur=(typeof START_LINE==="number"&&START_LINE>=0&&START_LINE<lines.length)?START_LINE:0;
+var player=null,playerReady=false,playerState=-1;
+var mode="free",loopOn=false,endHandled=false,seekTarget=null,seekAt=0;
+var isPausing=false,pauseTimer=null,pauseInt=null,pauseAfter=null,pauseEndAt=0,pauseDur=0,pauseLine=-1;
+var lastPosAt=0,lastPosLine=-1,posTimer=null;
+var manualPauseUntil=0,suppressScrollUntil=0;
+var cardWord="";
+function $(id){return document.getElementById(id)}
+function send(a){window.__actions.push(a);try{location.href="shadow://"+encodeURIComponent(a)}catch(e){}}
+function lineEl(i){return document.querySelector('.line[data-line="'+i+'"]')}
+function clampLine(i){if(i<0)return 0;if(i>lines.length-1)return lines.length-1;return i}
+function sendPos(i){
+  // At once, so closing the page right after a line change keeps the right line.
+  if(i!==lastPosLine){lastPosLine=i;lastPosAt=Date.now();send("pos:"+i)}
+  return;
+  var now=Date.now();
+  if(i===lastPosLine&&now-lastPosAt<1000)return;
+  if(now-lastPosAt<1000){
+    if(posTimer)clearTimeout(posTimer);
+    posTimer=setTimeout(function(){posTimer=null;lastPosAt=Date.now();lastPosLine=i;send("pos:"+i)},1000-(now-lastPosAt));
+    return;
+  }
+  lastPosAt=now;lastPosLine=i;send("pos:"+i);
+}
+function scrollToLine(i,instant){
+  var el=lineEl(i);if(!el)return;
+  suppressScrollUntil=Date.now()+800;
+  try{el.scrollIntoView({behavior:instant?"auto":"smooth",block:"center"})}catch(e){el.scrollIntoView()}
+}
+function setCurrent(i,opts){
+  opts=opts||{};
+  if(!lines.length)return;
+  i=clampLine(i);
+  var changed=i!==cur;
+  cur=i;endHandled=false;
+  var all=document.querySelectorAll(".line");
+  for(var n=0;n<all.length;n++){if(Number(all[n].getAttribute("data-line"))===i)all[n].classList.add("active");else all[n].classList.remove("active")}
+  if(opts.scroll!==false&&Date.now()>manualPauseUntil)scrollToLine(i,!!opts.instant);
+  if(changed||opts.forcePos)sendPos(i);
+}
+function clearPause(runAfter){
+  if(pauseTimer){clearTimeout(pauseTimer);pauseTimer=null}
+  if(pauseInt){clearInterval(pauseInt);pauseInt=null}
+  var bars=document.querySelectorAll(".sbar");
+  for(var n=0;n<bars.length;n++)bars[n].classList.remove("on");
+  var after=pauseAfter;pauseAfter=null;isPausing=false;pauseLine=-1;
+  if(runAfter&&after)after();
+}
+function startPause(durSec,lineIdx,after){
+  clearPause(false);
+  if(!(durSec>0))durSec=0.1;
+  isPausing=true;pauseAfter=after;pauseLine=lineIdx;pauseDur=durSec;pauseEndAt=Date.now()+durSec*1000;
+  var el=lineEl(lineIdx);
+  var fill=null;
+  if(el){var bar=el.querySelector(".sbar");fill=el.querySelector(".sfill");if(bar)bar.classList.add("on");if(fill)fill.style.width="100%"}
+  pauseInt=setInterval(function(){
+    var left=(pauseEndAt-Date.now())/1000;if(left<0)left=0;
+    if(fill)fill.style.width=(pauseDur?String(left/pauseDur*100):"0")+"%";
+  },50);
+  pauseTimer=setTimeout(function(){clearPause(true)},durSec*1000);
+}
+function findLineAt(t){
+  if(!lines.length)return 0;
+  if(t<lines[0].s)return 0;
+  for(var i=0;i<lines.length;i++){
+    if(t>=lines[i].s&&t<lines[i].e)return i;
+    if(t>=lines[i].s&&(i===lines.length-1||t<lines[i+1].s))return i;
+  }
+  return lines.length-1;
+}
+function syncButtons(){
+  var pb=$("playBtn");if(pb)pb.textContent=(playerState===1&&!isPausing)?"Pause":"Play";
+  var rb=$("repeatBtn");if(rb){rb.textContent=loopOn?"Loop on":"Repeat";if(loopOn)rb.classList.add("loopOn");else rb.classList.remove("loopOn")}
+  var sb=$("shadowBtn");if(sb){if(settings.shadow)sb.classList.add("on");else sb.classList.remove("on")}
+  var py=$("pinyinBtn");if(py){if(settings.showPinyin)py.classList.add("on");else py.classList.remove("on")}
+  var hz=$("hanziBtn");if(hz){if(settings.showHanzi)hz.classList.add("on");else hz.classList.remove("on")}
+  var spds=document.querySelectorAll(".spd");
+  for(var n=0;n<spds.length;n++){if(Number(spds[n].getAttribute("data-speed"))===Number(settings.speed))spds[n].classList.add("on");else spds[n].classList.remove("on")}
+}
+function applyToggles(){
+  if(settings.showPinyin)document.body.classList.remove("hide-pinyin");else document.body.classList.add("hide-pinyin");
+  if(settings.showHanzi)document.body.classList.remove("hide-hanzi");else document.body.classList.add("hide-hanzi");
+  syncButtons();
+}
+function playLine(i,m){
+  if(!lines.length)return;
+  clearPause(false);loopOn=(m==="loop");
+  i=clampLine(i);mode=m||"one";endHandled=false;
+  setCurrent(i,{forcePos:true});
+  if(playerReady&&player){
+    seekTarget=lines[i].s;seekAt=Date.now();
+    try{player.seekTo(lines[i].s,true)}catch(e){}
+    try{player.playVideo()}catch(e){}
+  }
+  syncButtons();
+}
+// One place that ends Loop: the flag, the mode and its waiting timer.
+function stopLoop(){
+  if(!loopOn&&mode!=="loop")return;
+  loopOn=false;if(mode==="loop")mode="free";
+  if(isPausing)clearPause(false);
+}
+function playFree(){
+  clearPause(false);mode="free";endHandled=false;
+  if(playerReady&&player){try{player.playVideo()}catch(e){}}
+  syncButtons();
+}
+function handleLineEnd(){
+  var ended=cur;
+  var line=lines[ended];if(!line)return;
+  if(loopOn){
+    if(playerReady&&player){try{player.pauseVideo()}catch(e){}}
+    syncButtons();
+    startPause(0.8,ended,function(){playLine(ended,"loop")});
+    return;
+  }
+  if(settings.shadow){
+    if(playerReady&&player){try{player.pauseVideo()}catch(e){}}
+    syncButtons();
+    var dur=((line.e-line.s)/(Number(settings.speed)||1))+(Number(settings.gap)||0);
+    var wasMode=mode;
+    startPause(dur,ended,function(){
+      var nxt=ended+1;
+      if(nxt<lines.length){mode="free";playLine(nxt,"free")}
+      else{mode="free";syncButtons()}
+    });
+    return;
+  }
+  if(mode==="one"||mode==="loop"){
+    if(playerReady&&player){try{player.pauseVideo()}catch(e){}}
+    mode="free";syncButtons();return;
+  }
+}
+function poll(){
+  if(!playerReady||!player||!lines.length)return;
+  if(isPausing)return;
+  var t=0;try{t=player.getCurrentTime()}catch(e){return}
+  if(typeof t!=="number")return;
+  // Right after a seek the player can still report the old time: wait until it is at the
+  // new line and playing (at most 3 s), so a line is not ended before it starts.
+  if(seekTarget!==null){
+    var there=t>=seekTarget-0.5&&(!lines[cur]||t<lines[cur].e);
+    if((there&&playerState===1)||Date.now()-seekAt>3000)seekTarget=null;else return;
+  }
+  var line=lines[cur];
+  var needsEnd=playerState===1&&(loopOn||settings.shadow||mode==="one"||mode==="loop");
+  if(line&&needsEnd&&t>=line.e-0.12){
+    if(!endHandled){endHandled=true;handleLineEnd()}
+    return;
+  }
+  // Follow the time only while the video plays: after a line stops at its end, the time is
+  // already at the next line's start, and Repeat must still mean the line that just played.
+  if(playerState!==1)return;
+  var idx=findLineAt(t);
+  if(idx!==cur)setCurrent(idx);
+}
+setInterval(poll,100);
+window.addEventListener("scroll",function(){
+  var now=Date.now();if(now<suppressScrollUntil)return;manualPauseUntil=now+4000;
+},{passive:true});
+document.addEventListener("wheel",function(){var now=Date.now();if(now<suppressScrollUntil)return;manualPauseUntil=now+4000},{passive:true});
+function bindLongPress(el,delay,onLong,onTap){
+  var timer=null,fired=false,sx=0,sy=0;
+  el.addEventListener("pointerdown",function(ev){fired=false;sx=ev.clientX||0;sy=ev.clientY||0;timer=setTimeout(function(){fired=true;onLong(ev)},delay)});
+  el.addEventListener("pointermove",function(ev){if(timer&&(Math.abs((ev.clientX||0)-sx)>12||Math.abs((ev.clientY||0)-sy)>12)){clearTimeout(timer);timer=null}});
+  el.addEventListener("pointerup",function(ev){if(timer)clearTimeout(timer);timer=null;if(!fired&&onTap)onTap(ev);if(fired){ev.preventDefault();ev.stopPropagation()}});
+  el.addEventListener("pointercancel",function(){if(timer)clearTimeout(timer);timer=null});
+  el.addEventListener("click",function(ev){if(fired){ev.preventDefault();ev.stopPropagation();fired=false}});
+}
+function initControls(){
+  $("playBtn").addEventListener("click",function(){
+    if(isPausing){clearPause(true);syncButtons();return}
+    if(playerState===1){stopLoop();if(playerReady&&player){try{player.pauseVideo()}catch(e){}}mode="free";syncButtons()}
+    else{stopLoop();playFree()}
+  });
+  $("prevBtn").addEventListener("click",function(){if(cur<=0)return;stopLoop();playLine(cur-1,"one")});
+  $("nextBtn").addEventListener("click",function(){if(cur>=lines.length-1)return;stopLoop();playLine(cur+1,"one")});
+  var rep=$("repeatBtn");
+  bindLongPress(rep,500,function(){
+    if(loopOn){stopLoop();if(playerReady&&player){try{player.pauseVideo()}catch(e){}}syncButtons()}
+    else{playLine(cur,"loop")}
+  },function(){
+    if(loopOn){stopLoop();if(playerReady&&player){try{player.pauseVideo()}catch(e){}}syncButtons()}
+    else playLine(cur,"one");
+  });
+  var spds=document.querySelectorAll(".spd");
+  for(var n=0;n<spds.length;n++)(function(b){
+    b.addEventListener("click",function(){
+      var v=Number(b.getAttribute("data-speed"));settings.speed=v;
+      if(playerReady&&player){try{player.setPlaybackRate(v)}catch(e){}}
+      send("set:speed:"+String(v));syncButtons();
+      // Some videos do not allow every speed: show and keep the speed the player really uses.
+      setTimeout(function(){try{var r=Number(player.getPlaybackRate());if(r&&r!==settings.speed){settings.speed=r;send("set:speed:"+String(r));syncButtons()}}catch(e){}},600);
+    });
+  })(spds[n]);
+  $("shadowBtn").addEventListener("click",function(){
+    settings.shadow=!settings.shadow;send("set:shadow:"+String(settings.shadow));
+    if(!settings.shadow&&isPausing&&!loopOn)clearPause(false);
+    syncButtons();
+  });
+  $("pinyinBtn").addEventListener("click",function(){
+    if(settings.showPinyin&&!settings.showHanzi)return;
+    settings.showPinyin=!settings.showPinyin;send("set:showPinyin:"+String(settings.showPinyin));applyToggles();
+  });
+  $("hanziBtn").addEventListener("click",function(){
+    if(settings.showHanzi&&!settings.showPinyin)return;
+    settings.showHanzi=!settings.showHanzi;send("set:showHanzi:"+String(settings.showHanzi));applyToggles();
+  });
+  $("saveBtn").addEventListener("click",function(ev){ev.stopPropagation();if(cardWord)send("save:"+cardWord)});
+  $("closeBtn").addEventListener("click",function(ev){ev.stopPropagation();$("card").classList.remove("show")});
+  $("listenBtn").addEventListener("click",function(ev){
+    ev.stopPropagation();
+    try{
+      if(window.speechSynthesis&&cardWord){
+        window.speechSynthesis.cancel();
+        var u=new SpeechSynthesisUtterance(cardWord);u.lang="zh-CN";u.rate=0.8;
+        u.onerror=function(){$("cardNote").textContent="Listen does not work here. Check that the phone is not on silent."};
+        window.speechSynthesis.speak(u);
+      }else{$("cardNote").textContent="Listen does not work here."}
+    }catch(e){$("cardNote").textContent="Listen does not work here."}
+  });
+  $("card").addEventListener("click",function(ev){ev.stopPropagation()});
+  document.addEventListener("click",function(ev){
+    var card=$("card");if(!card||!card.classList.contains("show"))return;
+    if(ev.target===card||card.contains(ev.target))return;
+    var w=ev.target&&ev.target.closest?ev.target.closest(".w"):null;if(w)return;
+    card.classList.remove("show");
+  });
+}
+function initLines(){
+  var box=$("lines");if(!box)return;
+  box.addEventListener("click",function(ev){
+    var wEl=ev.target&&ev.target.closest?ev.target.closest(".w"):null;
+    var lineNode=ev.target&&ev.target.closest?ev.target.closest(".line"):null;
+    if(wEl){
+      ev.stopPropagation();
+      if(wEl.classList.contains("punct"))return;
+      var li=Number(wEl.getAttribute("data-line"));
+      var pair=(lines[li]&&lines[li].w&&lines[li].w[Number(wEl.getAttribute("data-wi"))])||null;
+      if(!pair||!(pair[1]||/[\u3400-\u9fff]/.test(String(pair[0]))))return;
+      send("look:"+li+":"+String(pair[0]));
+      return;
+    }
+    if(lineNode)playLine(Number(lineNode.getAttribute("data-line")),"one");
+  });
+  var words=box.querySelectorAll(".w");
+  for(var n=0;n<words.length;n++)(function(wEl){
+    if(wEl.classList.contains("punct"))return;
+    var timer=null,fired=false,sx=0,sy=0;
+    wEl.addEventListener("pointerdown",function(ev){fired=false;sx=ev.clientX||0;sy=ev.clientY||0;timer=setTimeout(function(){fired=true;var li=Number(wEl.getAttribute("data-line"));var wi=Number(wEl.getAttribute("data-wi"));send("fix:"+li+":"+wi)},500)});
+    wEl.addEventListener("pointermove",function(ev){if(timer&&(Math.abs((ev.clientX||0)-sx)>12||Math.abs((ev.clientY||0)-sy)>12)){clearTimeout(timer);timer=null}});
+    wEl.addEventListener("pointerup",function(){if(timer)clearTimeout(timer);timer=null});
+    wEl.addEventListener("pointercancel",function(){if(timer)clearTimeout(timer);timer=null});
+    wEl.addEventListener("click",function(ev){if(fired){ev.preventDefault();ev.stopPropagation();fired=false}});
+  })(words[n]);
+}
+window.showCard=function(data){
+  if(!data)return;
+  cardWord=data.word?String(data.word):"";
+  $("cardWord").textContent=cardWord;
+  var box=$("cardEntries");box.innerHTML="";
+  var entries=data.entries||[];
+  var count=Math.min(entries.length,3);
+  for(var i=0;i<count;i++){
+    var d=document.createElement("div");d.className="cardEntry";
+    var b=document.createElement("b");b.textContent=entries[i].pinyin?String(entries[i].pinyin):"";
+    var span=document.createElement("span");span.textContent=(entries[i].pinyin?"  ":"")+(entries[i].meaning?String(entries[i].meaning):"");
+    d.appendChild(b);d.appendChild(span);box.appendChild(d);
+  }
+  // Show every meaning when entries share one pinyin: still capped at 3 rows above.
+  $("cardNote").textContent=data.note?String(data.note):"";
+  $("card").classList.add("show");
+};
+window.setWord=function(lineIdx,wordIndex,pinyin){
+  var L=Number(lineIdx),W=Number(wordIndex);
+  if(lines[L]&&lines[L].w&&lines[L].w[W])lines[L].w[W][1]=String(pinyin);
+  var sel='.w[data-line="'+L+'"][data-wi="'+W+'"]';
+  var el=document.querySelector(sel);
+  if(el){var rt=el.querySelector("rt");if(rt)rt.textContent=String(pinyin)}
+};
+window.onYouTubeIframeAPIReady=function(){
+  try{
+    player=new YT.Player("player",{
+      videoId:String(LESSON.id||""),
+      playerVars:{playsinline:1,controls:1,rel:0},
+      events:{
+        onReady:function(){
+          playerReady=true;
+          try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
+          if(lines.length&&lines[cur]){
+            try{player.seekTo(lines[cur].s,true)}catch(e){}
+            try{player.pauseVideo()}catch(e){}
+          }
+          setCurrent(cur,{instant:true,forcePos:true});syncButtons();
+        },
+        onError:function(e){
+          var b=$("banner");if(b){b.textContent="Video can't play here (error "+(e&&typeof e.data!=="undefined"?e.data:"?")+")";b.classList.add("show")}
+        },
+        onStateChange:function(e){playerState=e.data;syncButtons()}
+      }
+    });
+  }catch(err){
+    var b=$("banner");if(b){b.textContent="Video can't play here (error ?)";b.classList.add("show")}
+  }
+};
+function noVideo(){var b=$("banner");if(b&&!playerReady){b.textContent="The video can't load (no internet?). The lines and the dictionary still work.";b.classList.add("show")}}
+setTimeout(noVideo,12000);
+(function loadYT(){
+  var tag=document.createElement("script");tag.onerror=noVideo;tag.src="https://www.youtube.com/iframe_api";var first=document.getElementsByTagName("script")[0];if(first&&first.parentNode)first.parentNode.insertBefore(tag,first);else document.head.appendChild(tag);
+})();
+applyToggles();initControls();initLines();setCurrent(cur,{instant:true});
+setTimeout(function(){scrollToLine(cur,true)},60);
+syncButtons();
+</script>
+</body>
+</html>`;
+}
+if (typeof module !== "undefined") module.exports = { practiceHTML };
+
