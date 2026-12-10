@@ -1067,7 +1067,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 q";
+const VERSION = "2026-12-10 r";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -1097,6 +1097,37 @@ async function loadLesson(id) {
 }
 const saveLesson = l => fm.writeString(lessonPath(l.id), JSON.stringify(l));
 const saveSettings = s => fm.writeString(SETTINGS_FILE, JSON.stringify(s));
+
+// A list to pick from, as a table: every row has the same font, a title and a small grey line
+// under it. (An Alert makes long button names smaller, so a list of videos looked uneven.)
+// rows: [{ title, subtitle, red }]. Returns the row number, or -1 when the list is closed.
+async function pickRow(title, message, rows) {
+  const table = new UITable();
+  table.showSeparators = true;
+  const head = new UITableRow();
+  head.isHeader = true;
+  head.height = message ? 70 : 50;
+  const hc = head.addText(title, message || "");
+  hc.titleFont = Font.boldSystemFont(20);
+  hc.subtitleFont = Font.systemFont(13);
+  hc.subtitleColor = Color.gray();
+  table.addRow(head);
+  let picked = -1;
+  rows.forEach((r, n) => {
+    const row = new UITableRow();
+    row.height = r.subtitle ? 58 : 48;
+    const c = row.addText(r.title, r.subtitle || "");
+    c.titleFont = Font.systemFont(17);
+    c.subtitleFont = Font.systemFont(13);
+    c.subtitleColor = Color.gray();
+    if (r.red) c.titleColor = Color.red();
+    row.dismissOnSelect = true;
+    row.onSelect = () => { picked = n; };
+    table.addRow(row);
+  });
+  await table.present(false);
+  return picked;
+}
 
 async function info(title, message) {
   const a = new Alert();
@@ -1433,7 +1464,7 @@ function inboxVideos() {
 }
 // videos.tsv in the iCloud folder (made on the Mac by tools/make_srt.sh): one line per video,
 // "file name <tab> day/month <tab> seconds <tab> short title". Gives the row its name:
-// "10/12 · 4:37 · Balancing Money And Values". No line for a video: its file name.
+// title "Balancing Money And Values", small line "10/12 · 4:37 · 10/133". No line for a video: its file name.
 async function videoNames() {
   const map = {};
   const p = fm.joinPath(INBOX, "videos.tsv");
@@ -1447,8 +1478,9 @@ async function videoNames() {
     const parts = [];
     if (c[1]) parts.push(c[1]);
     if (sec > 0) parts.push(Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"));
-    parts.push(c[3] || c[0].replace(VIDEO_EXT, ""));
-    map[c[0].toLowerCase()] = parts.join(" · ");
+    const name = c[3] || c[0].replace(VIDEO_EXT, "");
+    // name: the row's title; meta: day and length for the small line; full: the lesson's title.
+    map[c[0].toLowerCase()] = { name, meta: parts.join(" · "), full: parts.concat(name).join(" · ") };
   }
   return map;
 }
@@ -1463,29 +1495,23 @@ async function myVideos() {
     const lessons = (await listLessons()).filter(l => l.source === "video");
     const inbox = inboxVideos();
     const names = await videoNames();
-    const rows = inbox.map(v => ({ v, l: lessons.find(l => l.id === v.id) || null, title: names[v.name.toLowerCase()] || v.name.replace(VIDEO_EXT, "") }));
-    for (const l of lessons) if (!rows.some(r => r.l === l)) rows.push({ v: null, l, title: l.title });
-    const a = new Alert();
-    a.title = "My videos";
-    a.message = rows.length ? "Tap a video." : "No videos yet. On the Mac, run tools/make_srt.sh: it puts your videos and their subtitles in iCloud Drive > Scriptable > Chinese Shadowing.";
-    for (const r of rows) a.addAction(r.title + "  (" + (r.l ? (r.l.last + 1) + "/" + r.l.n : r.v.sub ? "new" : "no subtitles yet") + ")");
-    if (rows.length) a.addDestructiveAction("Delete a video");
-    a.addCancelAction("Back");
-    const i = await a.presentSheet();
+    const rows = inbox.map(v => {
+      const n = names[v.name.toLowerCase()] || { name: v.name.replace(VIDEO_EXT, ""), meta: "", full: v.name.replace(VIDEO_EXT, "") };
+      return { v, l: lessons.find(l => l.id === v.id) || null, name: n.name, meta: n.meta, title: n.full };
+    });
+    for (const l of lessons) if (!rows.some(r => r.l === l)) rows.push({ v: null, l, name: l.title, meta: "", title: l.title });
+    const list = rows.map(r => ({ title: r.name, subtitle: (r.meta ? r.meta + " · " : "") + (r.l ? (r.l.last + 1) + "/" + r.l.n : r.v.sub ? "new" : "no subtitles yet") }));
+    if (rows.length) list.push({ title: "Delete a video", red: true });
+    const i = await pickRow("My videos", rows.length ? "Tap a video." : "No videos yet. On the Mac, run tools/make_srt.sh: it puts your videos and their subtitles in iCloud Drive > Scriptable > Chinese Shadowing.", list);
     if (i < 0) return null;
     if (i < rows.length) {
       const r = rows[i];
       if (r.v && r.v.sub) { const l = await videoLesson(fm.joinPath(INBOX, r.v.name), fm.joinPath(INBOX, r.v.sub), r.title); if (l) return l; continue; }
       if (r.l) return await withReadings(await loadLesson(r.l.id));
-      await info("No subtitles yet", "On the Mac, run tools/make_srt.sh. It makes \"" + r.title + ".srt\" and puts it next to the video.");
+      await info("No subtitles yet", "On the Mac, run tools/make_srt.sh. It makes the .srt of \"" + r.name + "\" and puts it next to the video.");
       continue;
     }
-    const d = new Alert();
-    d.title = "Delete which video?";
-    d.message = "It is removed from the iPhone and from iCloud. The one in OneDrive on the Mac stays.";
-    rows.forEach(r => d.addDestructiveAction(r.title));
-    d.addCancelAction("Cancel");
-    const k = await d.presentSheet();
+    const k = await pickRow("Delete which video?", "It is removed from the iPhone and from iCloud. The one in OneDrive on the Mac stays.", rows.map(r => ({ title: r.name, red: true })));
     if (k >= 0) {
       const r = rows[k];
       if (r.l) {
@@ -1775,22 +1801,14 @@ async function videoList() {
   for (const l of lessons) await fixTitle(l);
   const have = new Set(lessons.map(l => l.id));
   const fresh = STARTERS.filter(v => !have.has(v.id));
-  const a = new Alert();
-  a.title = "Video list";
-  a.message = lessons.length ? (fresh.length ? "Your lessons first, then videos to start." : "Your lessons.") : (fresh.length ? "Videos with Chinese captions." : "No videos yet. Go back and use Paste YouTube link.");
-  for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
-  for (const v of fresh) a.addAction(v.level + "  " + v.title);
-  if (lessons.length) a.addDestructiveAction("Delete a lesson");
-  a.addCancelAction("Back");
-  const i = await a.presentSheet();
+  const list = lessons.map(l => ({ title: l.title, subtitle: (l.last + 1) + "/" + l.n }))
+    .concat(fresh.map(v => ({ title: v.title, subtitle: v.level })));
+  if (lessons.length) list.push({ title: "Delete a lesson", red: true });
+  const i = await pickRow("Video list", lessons.length ? (fresh.length ? "Your lessons first, then videos to start." : "Your lessons.") : (fresh.length ? "Videos with Chinese captions." : "No videos yet. Go back and use Paste YouTube link."), list);
   if (i < 0) return null;
   if (i < lessons.length) return await withReadings(await loadLesson(lessons[i].id));
   if (i < lessons.length + fresh.length) return await openVideo(fresh[i - lessons.length].id);
-  const d = new Alert();
-  d.title = "Delete which lesson?";
-  lessons.forEach(l => d.addDestructiveAction(l.title));
-  d.addCancelAction("Cancel");
-  const k = await d.presentSheet();
+  const k = await pickRow("Delete which lesson?", "", lessons.map(l => ({ title: l.title, red: true })));
   if (k >= 0) fm.remove(lessonPath(lessons[k].id));
   return null;
 }

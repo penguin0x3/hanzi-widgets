@@ -84,9 +84,26 @@ async function run(opts) {
     copy: (a, b) => fs.copyFileSync(str(a), str(b)),
     bookmarkExists: n => !!opts.bookmark && n === "Chinese Shadowing", bookmarkedPath: () => opts.bookmark,
   };
+  // A UITable is recorded like an Alert: its head row is the title and message, each row is an
+  // action "title  (small line)", and the next answer picks a row.
+  class UITableRow { addText(t, sub) { this.title = t; this.subtitle = sub; return {}; } }
+  class UITable {
+    constructor() { this.rows = []; }
+    addRow(r) { this.rows.push(r); }
+    async present() {
+      const head = this.rows.find(r => r.isHeader), rows = this.rows.filter(r => !r.isHeader);
+      const fake = new Alert();
+      fake.title = head ? head.title : ""; fake.message = head ? head.subtitle : "";
+      rows.forEach(r => fake.addAction(r.subtitle ? r.title + "  (" + r.subtitle + ")" : r.title));
+      const k = fake._answer();
+      if (k >= 0 && rows[k] && rows[k].onSelect) rows[k].onSelect(k);
+    }
+  }
+  const Font = { boldSystemFont: () => ({}), systemFont: () => ({}) };
+  const Color = { gray: () => ({}), red: () => ({}) };
   const env = {
     FileManager: { iCloud: () => icloud, local: () => icloud },
-    Alert, Request, WebView,
+    Alert, Request, WebView, UITable, UITableRow, Font, Color,
     Pasteboard: { paste: () => opts.paste || "", copy() {} },
     DocumentPicker: { openFile: async () => { if (opts.picks) { const p = opts.picks.shift(); if (!p) throw new Error("cancelled"); return p; } if (!opts.picked) throw new Error("cancelled"); return opts.picked; } },
     Timer: { schedule: (ms, rep, f) => setTimeout(f, 1) },
@@ -372,7 +389,7 @@ fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
 { // videos.tsv from the Mac names the rows: day/month, length, short title
   fs.writeFileSync(path.join(vids, "videos.tsv"), "talk one.MP4\t10/12\t103\tBroken Hat\ntalk two.mp4\t9/12\t65\t\n");
   let r = await run({ dir, alerts: ["My videos", -1] });
-  check("videos.tsv names the rows: day/month, length, title", r.alerts[1].actions.includes("10/12 · 1:43 · Broken Hat  (2/2)") && r.alerts[1].actions.includes("9/12 · 1:05 · talk two  (no subtitles yet)") && r.alerts[1].actions.includes("talk three  (new)"));
+  check("videos.tsv names the rows: day/month, length, title", r.alerts[1].actions.includes("Broken Hat  (10/12 · 1:43 · 2/2)") && r.alerts[1].actions.includes("talk two  (9/12 · 1:05 · no subtitles yet)") && r.alerts[1].actions.includes("talk three  (new)"));
   r = await run({ dir, alerts: ["My videos", "Broken Hat"] });
   check("opening a renamed video keeps its line and shows the new name on the page", r.html.length === 1 && r.html[0].includes("START_LINE=1") && r.html[0].includes("10/12 · 1:43 · Broken Hat") && readLesson(dir, vlesson.id).title === "10/12 · 1:43 · Broken Hat");
   fs.rmSync(path.join(vids, "videos.tsv"));
