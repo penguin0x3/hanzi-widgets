@@ -372,6 +372,7 @@ function readingOf(tokens, i, dict) {
   // 都会 is nearly always 都 + 会 "all can" (dōu huì), not "metropolis"; 面的 is 面 + 的, not a taxi.
   if (token === "都会") return "dōuhuì";
   if (token === "面的") return "miànde";
+  if (token === "中的") return "zhōngde"; // 当中的, 其中的: 中 + 的, not "hit the target"
   if (dict && dict.has(token)) return dict.get(token);
   var chars = Array.from(token);
   var reading = "";
