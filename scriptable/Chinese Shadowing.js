@@ -582,8 +582,16 @@ body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","P
 #playerWrap .ratio{height:100%;aspect-ratio:var(--ar);max-width:100%;border-radius:12px;overflow:hidden;background:#000}
 #playerWrap iframe,#playerWrap video{width:100%;height:100%;display:block;border:0;object-fit:contain;background:#000}
 .ratio{position:relative}
-#vtime{position:absolute;left:8px;bottom:6px;padding:1px 7px;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+#vtime{position:absolute;left:8px;bottom:28px;padding:1px 7px;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
 #vtime:empty{display:none}
+/* The app's own seek bar and 10-second jumps on a video file (the iPhone's own were slow and
+   did not redraw the picture). */
+#vseek{position:absolute;left:0;right:0;bottom:0;height:22px;touch-action:none;cursor:pointer}
+#vseek .track{position:absolute;left:8px;right:8px;bottom:6px;height:4px;border-radius:2px;background:rgba(255,255,255,.35)}
+#vseek .fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:#fff}
+#vseek .knob{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;left:0}
+.vjump{position:absolute;bottom:26px;width:40px;height:26px;border:0;border-radius:13px;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;padding:0;-webkit-tap-highlight-color:transparent}
+#vback{right:54px}#vfwd{right:8px}
 #banner{display:none;position:fixed;left:0;right:0;top:calc(var(--hh) + var(--ph) + 12px);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
 #lines{padding:calc(var(--hh) + var(--ph) + 24px) 12px 140px}
@@ -830,6 +838,23 @@ function handleLineEnd(){
     mode="free";syncButtons();return;
   }
 }
+// Jump a video file to t seconds: the line there is marked and moved under the video. A playing
+// video plays on; a stopped one stays stopped (with its picture redrawn).
+function seekFile(t){
+  var v=fileVideo;if(!v)return;
+  var d=v.duration||0;t=Math.max(0,Math.min(d?d-0.3:t,Number(t)||0));
+  stopLoop();if(isPausing)clearPause(false);mode="free";endHandled=false;
+  seekTarget=null;manualPauseUntil=0;
+  v.__redraw=v.paused;
+  try{v.currentTime=t}catch(e){}
+  if(lines.length)setCurrent(findLineAt(t),{forcePos:true});
+  drawSeek(t);syncButtons();
+}
+function drawSeek(t){
+  var v=fileVideo,sk=$("vseek");if(!v||!sk||!v.duration)return;
+  var k=Math.min(1,Math.max(0,t/v.duration))*100;
+  sk.querySelector(".fill").style.width=k+"%";sk.querySelector(".knob").style.left=k+"%";
+}
 function poll(){
   // A video file: its own paused flag is the truth. On the iPhone the events ("playing",
   // "timeupdate") did not always reach the page, so the lines stood still while the video played.
@@ -838,7 +863,8 @@ function poll(){
     var fs=fileVideo.ended?0:(fileVideo.paused?2:1);
     if(fs!==playerState&&!(fs===2&&playerState===3))onPlayerState(fs);
   }
-  if(fileVideo){var tl=$("vtime");if(tl){var mm=function(x){x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};var txt=fileVideo.duration?mm(fileVideo.currentTime)+" / "+mm(fileVideo.duration):"";if(tl.textContent!==txt)tl.textContent=txt}}
+  if(fileVideo){var tl=$("vtime");if(tl){var mm=function(x){x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};var txt=fileVideo.duration?mm(fileVideo.currentTime)+" / "+mm(fileVideo.duration):"";if(tl.textContent!==txt)tl.textContent=txt}
+    if(!(fileVideo.__dragging&&fileVideo.__dragging()))drawSeek(fileVideo.currentTime)}
   if(!playerReady||!player||!lines.length)return;
   if(isPausing)return;
   var t=0;try{t=player.getCurrentTime()}catch(e){return}
@@ -1025,6 +1051,28 @@ function startFilePlayer(src){
   // Jump with the lines (tap one) or Prev / Next; a tap on the video plays or stops it.
   v.addEventListener("click",function(){$("playBtn").click()});
   var tl=document.createElement("div");tl.id="vtime";v.parentNode.appendChild(tl);
+  var sk=document.createElement("div");sk.id="vseek";sk.innerHTML='<div class="track"><div class="fill"></div><div class="knob"></div></div>';v.parentNode.appendChild(sk);
+  var bk=document.createElement("button");bk.id="vback";bk.className="vjump";bk.type="button";bk.textContent="−10s";v.parentNode.appendChild(bk);
+  var fw=document.createElement("button");fw.id="vfwd";fw.className="vjump";fw.type="button";fw.textContent="+10s";v.parentNode.appendChild(fw);
+  bk.addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime-10)});
+  fw.addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime+10)});
+  // Drag or tap the bar. While the finger moves only the bar moves; the video jumps when it lifts.
+  var dragging=false,dragT=0;
+  function atX(ev){var r=sk.querySelector(".track").getBoundingClientRect();var k=Math.min(1,Math.max(0,((ev.clientX||0)-r.left)/(r.width||1)));return k*(v.duration||0)}
+  sk.addEventListener("pointerdown",function(ev){ev.stopPropagation();dragging=true;dragT=atX(ev);drawSeek(dragT);try{sk.setPointerCapture(ev.pointerId)}catch(e){}});
+  sk.addEventListener("pointermove",function(ev){if(!dragging)return;dragT=atX(ev);drawSeek(dragT)});
+  sk.addEventListener("pointerup",function(ev){if(!dragging)return;dragging=false;seekFile(atX(ev))});
+  sk.addEventListener("pointercancel",function(){dragging=false});
+  sk.addEventListener("click",function(ev){ev.stopPropagation()});
+  v.__dragging=function(){return dragging};
+  // iOS can move the time of a stopped video without drawing the new picture: play it for a
+  // moment, muted, and stop again.
+  v.addEventListener("seeked",function(){
+    if(!v.paused||!v.__redraw)return;v.__redraw=false;
+    var was=v.muted;v.muted=true;
+    var p=v.play();var stop=function(){v.pause();v.muted=was};
+    if(p&&p.then)p.then(function(){setTimeout(stop,60)}).catch(function(){v.muted=was});else setTimeout(stop,60);
+  });
   player={
     seekTo:function(t){try{v.currentTime=Number(t)||0}catch(e){}},
     playVideo:function(){var p=v.play();if(p&&p.catch)p.catch(function(){})},
@@ -1129,7 +1177,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 y";
+const VERSION = "2026-12-10 z";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
