@@ -581,6 +581,9 @@ body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","P
 #playerWrap{height:var(--ph);display:flex;justify-content:center}
 #playerWrap .ratio{height:100%;aspect-ratio:var(--ar);max-width:100%;border-radius:12px;overflow:hidden;background:#000}
 #playerWrap iframe,#playerWrap video{width:100%;height:100%;display:block;border:0;object-fit:contain;background:#000}
+.ratio{position:relative}
+#vtime{position:absolute;left:8px;bottom:6px;padding:1px 7px;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+#vtime:empty{display:none}
 #banner{display:none;position:fixed;left:0;right:0;top:calc(var(--hh) + var(--ph) + 12px);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
 #lines{padding:calc(var(--hh) + var(--ph) + 24px) 12px 140px}
@@ -835,6 +838,7 @@ function poll(){
     var fs=fileVideo.ended?0:(fileVideo.paused?2:1);
     if(fs!==playerState&&!(fs===2&&playerState===3))onPlayerState(fs);
   }
+  if(fileVideo){var tl=$("vtime");if(tl){var mm=function(x){x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};var txt=fileVideo.duration?mm(fileVideo.currentTime)+" / "+mm(fileVideo.duration):"";if(tl.textContent!==txt)tl.textContent=txt}}
   if(!playerReady||!player||!lines.length)return;
   if(isPausing)return;
   var t=0;try{t=player.getCurrentTime()}catch(e){return}
@@ -950,7 +954,9 @@ function initLines(){
       send("look:"+li+":"+String(pair[0]));
       return;
     }
-    if(lineNode)playLine(Number(lineNode.getAttribute("data-line")),"one");
+    // While the video plays, a tap jumps to that line and goes on playing; when it is stopped,
+    // a tap plays just that line.
+    if(lineNode){var li2=Number(lineNode.getAttribute("data-line"));if(playerState===1&&!loopOn&&!isPausing)playLine(li2,"free");else playLine(li2,"one")}
   });
   var words=box.querySelectorAll(".w");
   for(var n=0;n<words.length;n++)(function(wEl){
@@ -1013,8 +1019,12 @@ function onPlayerState(state){
 // small set of calls the page uses on the YouTube player.
 function startFilePlayer(src){
   var box=$("player");var v=document.createElement("video");
-  v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.controls=true;v.preload="auto";v.src=src;
+  v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.controls=false;v.preload="auto";v.src=src;
   box.parentNode.replaceChild(v,box);v.id="player";fileVideo=v;
+  // No video controls of its own: their seek bar and 10-second jumps were slow on the iPhone.
+  // Jump with the lines (tap one) or Prev / Next; a tap on the video plays or stops it.
+  v.addEventListener("click",function(){$("playBtn").click()});
+  var tl=document.createElement("div");tl.id="vtime";v.parentNode.appendChild(tl);
   player={
     seekTo:function(t){try{v.currentTime=Number(t)||0}catch(e){}},
     playVideo:function(){var p=v.play();if(p&&p.catch)p.catch(function(){})},
@@ -1119,7 +1129,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, showVi: true, speed
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 x";
+const VERSION = "2026-12-10 y";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
