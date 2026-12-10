@@ -320,6 +320,12 @@ check("the page plays the video file, not YouTube", o.html[0].includes('"video":
 o = await run({ dir, alerts: ["My videos", "Add video"], picks: [path.join(vids, "talk two.srt"), path.join(vids, "talk two.mp4")] });
 check("the .srt can be picked first", o.html.length === 1 && fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 2);
 check("a video lesson is not listed under YouTube", !(await run({ dir, alerts: ["YouTube", "Video list", -1, -1, -1] })).alerts[2].actions.some(a => a.startsWith("talk one")));
+{ const vp = path.join(dir, "shadow", vlesson.id + ".json"); const sv = JSON.parse(fs.readFileSync(vp, "utf8")); sv.last = 1; fs.writeFileSync(vp, JSON.stringify(sv));
+  const r = await run({ dir, alerts: ["My videos", "Add video"], picks: [path.join(vids, "talk one.MP4"), path.join(vids, "talk one.srt")] });
+  check("adding the same video again opens its lesson where you stopped", r.html.length === 1 && r.html[0].includes("START_LINE=1") && JSON.parse(fs.readFileSync(vp, "utf8")).last === 1); }
+const tmpPick = path.join(dir, "tmp"); fs.mkdirSync(tmpPick); fs.copyFileSync(path.join(vids, "talk two.mp4"), path.join(tmpPick, "talk three.mp4")); fs.copyFileSync(path.join(vids, "talk two.srt"), path.join(tmpPick, "talk three.srt"));
+o = await run({ dir, alerts: ["My videos", "Add video"], picks: [path.join(tmpPick, "talk three.mp4"), path.join(tmpPick, "talk three.srt")] });
+check("temporary picked files are removed after the copy", o.html.length === 1 && fs.readdirSync(tmpPick).length === 0);
 fs.rmSync(path.join(vids, "talk one.MP4")); // the OneDrive copy can go: the iPhone copy is kept
 { // My videos reopens the saved lesson at the line where you stopped, without picking again
   const vp = path.join(dir, "shadow", vlesson.id + ".json");
@@ -328,7 +334,7 @@ fs.rmSync(path.join(vids, "talk one.MP4")); // the OneDrive copy can go: the iPh
   check("My videos lists the saved video and reopens it at its line", r.alerts[1].actions.some(x => x === "talk one  (2/2)") && r.html.length === 1 && r.html[0].includes("START_LINE=1"));
 }
 o = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk one"), -1] });
-check("delete a video removes its lesson and its iPhone copy", !fs.existsSync(path.join(dir, "shadow", vlesson.id + ".json")) && !fs.existsSync(path.join(cache, vlesson.file)) && fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 1);
+check("delete a video removes its lesson and its iPhone copy", !fs.existsSync(path.join(dir, "shadow", vlesson.id + ".json")) && !fs.existsSync(path.join(cache, vlesson.file)) && fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 2);
 fs.writeFileSync(path.join(dir, "shadow", "vGONE000001.json"), JSON.stringify(Object.assign({}, vlesson, { id: "vGONE000001", title: "gone", file: "vGONE000001.mp4" })));
 o = await run({ dir, alerts: ["My videos", "gone"] });
 check("a lesson whose iPhone copy is missing: says so, no page", o.alerts.some(a => a.title === "Video not found") && o.html.length === 0);

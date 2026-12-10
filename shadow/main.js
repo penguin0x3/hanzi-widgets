@@ -14,7 +14,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: f
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 h";
+const VERSION = "2026-12-10 i";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -362,13 +362,22 @@ async function addVideo() {
   if (!sub && SUB_EXT.test(second)) sub = second;
   if (!video) { await info("No video picked", "Pick a video file (.mp4 or .mov) and its .srt file."); return null; }
   if (!sub) { await info("No subtitles picked", "Pick the .srt file of the video too. Make it on the Mac first (tools/make_srt.sh)."); return null; }
+  const lesson = await videoLesson(video, sub);
+  // The picker gives a temporary copy: remove it, so a 15 MB file does not stay behind.
+  for (const p of [video, sub]) try { if (/\/(tmp|Inbox)\//.test(p) && local.fileExists(p)) local.remove(p); } catch (e) {}
+  return lesson;
+}
+async function videoLesson(video, sub) {
+  const name = baseName(video);
+  const id = fileId(name);
+  const file = id + (name.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
+  // The same video added again: open its lesson where you stopped.
+  const old = await loadLesson(id);
+  if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) return await withReadings(old);
   const text = readAny(sub);
   if (!text) { await info("Could not read the subtitles", "Try again. If it is in OneDrive, open it in the Files app once first."); return null; }
   const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
   if (!lines.length) { await info("No lines found", "The subtitle file is empty or not .srt / .vtt."); return null; }
-  const name = baseName(video);
-  const id = fileId(name);
-  const file = id + (name.match(VIDEO_EXT) || [".mp4"])[0].toLowerCase();
   try {
     if (!local.fileExists(VIDEO_DIR)) local.createDirectory(VIDEO_DIR, true);
     const copy = local.joinPath(VIDEO_DIR, file);
