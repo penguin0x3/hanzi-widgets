@@ -193,6 +193,7 @@ check("cancel the link: no lesson, no page", o.html.length === 0);
 o = await run({ dir, alerts: [-1] });
 const lib = o.alerts[0];
 check("no link: the library lists the lessons", lib.title === "Chinese Shadowing" && lib.actions[0] === "Starter videos (HSK 1-3)" && lib.actions[1] === "Paste YouTube link" && lib.actions.some(a => a.startsWith("my video")) && lib.actions.includes("Delete a lesson"));
+check("the library shows the version", /Version \d{4}-\d\d-\d\d/.test(lib.message));
 o = await run({ dir, alerts: [a => a.actions.findIndex(x => x.startsWith("my video"))] });
 check("pick a lesson: it opens", o.html.length === 1);
 o = await run({ dir, alerts: ["Paste", [0, "https://youtu.be/" + ID]] });
@@ -278,6 +279,7 @@ fs.writeFileSync(lessonFile(dir, "OLDLESSON01"), JSON.stringify(old));
 o = await run({ dir, shared: "https://youtu.be/OLDLESSON01" });
 L = readLesson(dir, "OLDLESSON01");
 check("an old lesson is made again when opened, and keeps its line", L.v === 2 && L.lines[0].w.map(w => w[0]).join("|") === "今天" && L.last === 1 && o.urls.length === 0 && o.html.length === 1);
+check("lesson.js: a name before the video's pinyin is kept", lessonJS0.cleanChineseLine("我 是 Luna\nwǒ shì Luna") === "我是 Luna" && lessonJS0.cleanChineseLine("欢 迎 来 到 XiaoguaChinese huān yíng lái dào XiaoguaChinese") === "欢迎来到 XiaoguaChinese");
 check("lesson.js: English words in a Chinese line are kept", lessonJS0.cleanChineseLine("我喜欢 Harry Potter。") === "我喜欢 Harry Potter。");
 
 // ---------- lesson logic (shadow/lesson.js) ----------

@@ -432,8 +432,12 @@ function cleanChineseLine(text) {
   var both = "[" + HAN + CJK_PUNCT + "]";
   t = t.replace(new RegExp("(" + both + ")\\s+(?=" + both + ")", "g"), "$1");
   // A run of 2 or more Latin words with at least one tone mark is pinyin.
+  // Words before the first one with a tone mark are kept ("我是 Luna wǒ shì Luna" keeps the first Luna).
   t = t.replace(/[A-Za-z\u00C0-\u024F']+(?:[\s,.;:!?'"\u2019-]+[A-Za-z\u00C0-\u024F']+)+[,.;:!?]*/g, function (run) {
-    return TONE.test(run) ? " " : run;
+    if (!TONE.test(run)) return run;
+    var words = run.split(/\s+/), keep = [];
+    for (var i = 0; i < words.length && !TONE.test(words[i]); i++) keep.push(words[i]);
+    return " " + keep.join(" ") + " ";
   });
   return t.replace(/\s+/g, " ").replace(new RegExp("\\s+(?=[" + CJK_PUNCT + "])", "g"), "").trim();
 }
@@ -992,6 +996,8 @@ const THEMES = {
 const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: false, gap: 1 };
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
+// Shown in the library, so you can see which version the phone runs.
+const VERSION = "2026-12-10 c";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -1377,7 +1383,7 @@ async function library() {
   const lessons = await listLessons();
   const a = new Alert();
   a.title = "Chinese Shadowing";
-  a.message = lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.";
+  a.message = (lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, share a YouTube video to Scriptable > Chinese Shadowing, or paste a link.") + "\nVersion " + VERSION;
   a.addAction("Starter videos (HSK 1-3)");
   a.addAction("Paste YouTube link");
   a.addAction("Import .srt / .vtt file");

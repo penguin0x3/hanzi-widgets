@@ -48,7 +48,7 @@ async function run(file, opts) {
         if (this.url.includes("hanzi-writer.min.js")) return "window.HanziWriter = {}; // HanziWriter";
         return JSON.stringify({ strokes: ["M 0 0 L 9 9"], medians: [[[0, 0], [9, 9]]], src: decodeURIComponent(this.url.split("/").pop()) });
       }
-      const rel = decodeURIComponent(this.url.replace(REPO, ""));
+      const rel = decodeURIComponent(this.url.replace(REPO, "").replace(/\?t=\d+$/, "")); // Install adds ?t= for a fresh copy
       const p = path.join(ROOT, rel);
       if (!this.url.startsWith(REPO) || !fs.existsSync(p)) { this.response = { statusCode: 404 }; return "404: Not Found"; }
       this.response = { statusCode: 200 };

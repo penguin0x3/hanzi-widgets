@@ -16,7 +16,8 @@ const dir = fm.documentsDirectory();
 // The newest file list from GitHub; the list above if GitHub cannot be reached.
 async function fileList() {
   try {
-    const r = new Request(REPO + "scriptable/files.txt");
+    // "?t=" asks GitHub for the newest copy, not one it kept for a few minutes.
+    const r = new Request(REPO + "scriptable/files.txt?t=" + Date.now());
     r.timeoutInterval = 15;
     const t = await r.loadString();
     if (r.response.statusCode !== 200 || !t) return FALLBACK;
@@ -37,7 +38,7 @@ if (await ok.present() !== -1) {
   const done = [], failed = [];
   for (const f of FILES) {
     try {
-      const r = new Request(REPO + "scriptable/" + encodeURIComponent(f));
+      const r = new Request(REPO + "scriptable/" + encodeURIComponent(f) + "?t=" + Date.now());
       r.timeoutInterval = 30;
       const text = await r.loadString();
       if (r.response.statusCode !== 200 || !text) throw new Error("HTTP " + r.response.statusCode);
