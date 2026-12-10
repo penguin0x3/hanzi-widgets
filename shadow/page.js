@@ -201,17 +201,13 @@ function send(a){window.__actions.push(a);try{location.href="shadow://"+encodeUR
 function lineEl(i){return document.querySelector('.line[data-line="'+i+'"]')}
 function clampLine(i){if(i<0)return 0;if(i>lines.length-1)return lines.length-1;return i}
 function sendPos(i){
-  // At once, so closing the page right after a line change keeps the right line.
-  if(i!==lastPosLine){lastPosLine=i;lastPosAt=Date.now();send("pos:"+i)}
-  return;
-  var now=Date.now();
-  if(i===lastPosLine&&now-lastPosAt<1000)return;
-  if(now-lastPosAt<1000){
-    if(posTimer)clearTimeout(posTimer);
-    posTimer=setTimeout(function(){posTimer=null;lastPosAt=Date.now();lastPosLine=i;send("pos:"+i)},1000-(now-lastPosAt));
+  if(posTimer){clearTimeout(posTimer);posTimer=null}
+  if(i===lastPosLine)return;
+  if(fileVideo&&(fileVideo.seeking||fileVideo.__redrawing||(fileVideo.__dragging&&fileVideo.__dragging()))){
+    posTimer=setTimeout(function(){posTimer=null;sendPos(i)},350);
     return;
   }
-  lastPosAt=now;lastPosLine=i;send("pos:"+i);
+  lastPosLine=i;lastPosAt=Date.now();send("pos:"+i);
 }
 // The line being spoken goes to the top of the list, right under the video. The place is worked
 // out by hand (scrollIntoView with scroll-margin did not always move on the iPhone).
@@ -295,12 +291,12 @@ function playLine(i,m){
   if(!lines.length)return;
   clearPause(false);loopOn=(m==="loop");
   i=clampLine(i);mode=m||"one";endHandled=false;
-  setCurrent(i,{forcePos:true});
   if(playerReady&&player){
     seekTarget=lines[i].s;seekAt=Date.now();
     try{player.seekTo(lines[i].s,true)}catch(e){}
     try{player.playVideo()}catch(e){}
   }
+  setCurrent(i,{forcePos:true});
   syncButtons();
 }
 // One place that ends Loop: the flag, the mode and its waiting timer.
@@ -342,25 +338,29 @@ function handleLineEnd(){
 }
 // Jump a video file to t seconds: the line there is marked and moved under the video. A playing
 // video plays on; a stopped one stays stopped (with its picture redrawn).
+function fileDur(){
+  if(fileVideo&&fileVideo.duration&&isFinite(fileVideo.duration))return fileVideo.duration;
+  return lines.length?Math.max(1,(Number(lines[lines.length-1].e)||0)+1):0;
+}
 function seekFile(t){
   var v=fileVideo;if(!v)return;
-  var d=v.duration||0;t=Math.max(0,Math.min(d?d-0.3:t,Number(t)||0));
+  var d=fileDur();t=Math.max(0,Math.min(d?Math.max(0,d-0.2):t,Number(t)||0));
   stopLoop();if(isPausing)clearPause(false);mode="free";endHandled=false;
   seekTarget=null;manualPauseUntil=0;
-  v.__redraw=v.paused;
-  try{v.currentTime=t}catch(e){}
+  if(v.__applySeek)v.__applySeek(t,true);else{try{v.currentTime=t}catch(e){}}
   if(lines.length)setCurrent(findLineAt(t),{forcePos:true});
   drawSeek(t);syncButtons();
 }
 function drawPlayIcon(){
-  var b=$("vplay"),v=fileVideo;if(!b||!v)return;
-  var svg=b.querySelector("svg"),want=v.paused?"p":"s";if(b.__icon===want)return;b.__icon=want;
-  svg.innerHTML=v.paused?'<path d="M8 5v14l11-7z"/>':'<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>';
-  b.setAttribute("aria-label",v.paused?"Play":"Pause");
+  var b=$("vplay"),v=fileVideo;if(!b||!v||v.__redrawing)return;
+  var paused=v.__wantPaused!==undefined?v.__wantPaused:v.paused;
+  var svg=b.querySelector("svg"),want=paused?"p":"s";if(b.__icon===want)return;b.__icon=want;
+  svg.innerHTML=paused?'<path d="M8 5v14l11-7z"/>':'<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>';
+  b.setAttribute("aria-label",paused?"Play":"Pause");
 }
 function drawSeek(t){
-  var v=fileVideo,sk=$("vseek");if(!v||!sk||!v.duration)return;
-  var k=Math.min(1,Math.max(0,t/v.duration))*100;
+  var v=fileVideo,sk=$("vseek"),d=fileDur();if(!v||!sk||!d)return;
+  var k=Math.min(1,Math.max(0,t/d))*100;
   sk.querySelector(".fill").style.width=k+"%";sk.querySelector(".knob").style.left=k+"%";
 }
 function poll(){
@@ -368,11 +368,15 @@ function poll(){
   // "timeupdate") did not always reach the page, so the lines stood still while the video played.
   if(fileVideo){
     if(!playerReady&&fileVideo.readyState>=1)fileVideo.__ready();
-    var fs=fileVideo.ended?0:(fileVideo.paused?2:1);
-    if(fs!==playerState&&!(fs===2&&playerState===3))onPlayerState(fs);
+    if(!fileVideo.__redrawing){
+      var fs=fileVideo.ended?0:(fileVideo.paused?2:1);
+      if(fs!==playerState&&!(fs===2&&playerState===3))onPlayerState(fs);
+    }
+    var dispT=fileVideo.__displayTime?fileVideo.__displayTime():fileVideo.currentTime;
+    var d=fileDur(),tl=$("vtime");
+    if(tl){var mm=function(x){x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};var txt=d?mm(dispT)+" / "+mm(d):"";if(tl.textContent!==txt)tl.textContent=txt}
+    if(!(fileVideo.__dragging&&fileVideo.__dragging()))drawSeek(dispT);drawPlayIcon();
   }
-  if(fileVideo){var tl=$("vtime");if(tl){var mm=function(x){x=Math.max(0,Math.floor(x||0));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};var txt=fileVideo.duration?mm(fileVideo.currentTime)+" / "+mm(fileVideo.duration):"";if(tl.textContent!==txt)tl.textContent=txt}
-    if(!(fileVideo.__dragging&&fileVideo.__dragging()))drawSeek(fileVideo.currentTime);drawPlayIcon()}
   if(!playerReady||!player||!lines.length)return;
   if(isPausing)return;
   var t=0;try{t=player.getCurrentTime()}catch(e){return}
@@ -399,7 +403,7 @@ setInterval(poll,100);
 // Only your finger (or a mouse wheel) stops the list from following for 4 s. Before, the page's
 // own smooth scroll could last longer than the time it was ignored, so it counted as yours and
 // the list stopped following: the line being spoken ended up low on the screen or hidden.
-function byHand(){manualPauseUntil=Date.now()+4000;if(scrollAnim){clearTimeout(scrollAnim);scrollAnim=0}}
+function byHand(ev){if(ev&&ev.target&&ev.target.closest&&ev.target.closest("#top"))return;manualPauseUntil=Date.now()+4000;if(scrollAnim){clearTimeout(scrollAnim);scrollAnim=0}}
 document.addEventListener("touchmove",byHand,{passive:true});
 document.addEventListener("wheel",byHand,{passive:true});
 function bindLongPress(el,delay,onLong,onTap){
@@ -537,9 +541,14 @@ function onPlayerReady(){
   playerReady=true;hideBanner();
   ccOff();
   try{player.setPlaybackRate(Number(settings.speed)||1)}catch(e){}
+  if(fileVideo&&typeof fileVideo.__queuedBeforeReady==="number"){
+    var qt=fileVideo.__queuedBeforeReady;fileVideo.__queuedBeforeReady=null;
+    seekFile(qt);
+    return;
+  }
   // Go to the line you stopped at, unless the video already plays (you pressed play on the video
   // itself before it was ready): then the lines follow where it is.
-  if(lines.length&&lines[cur]&&!(fileVideo&&!fileVideo.paused)){
+  if(lines.length&&lines[cur]&&!(fileVideo&&!fileVideo.paused&&!fileVideo.__redrawing)){
     try{player.seekTo(lines[cur].s,true)}catch(e){}
     try{player.pauseVideo()}catch(e){}
   }
@@ -557,8 +566,10 @@ function onPlayerState(state){
 // small set of calls the page uses on the YouTube player.
 function startFilePlayer(src){
   var box=$("player");var v=document.createElement("video");
-  v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.controls=false;v.preload="auto";v.src=src;
+  v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.controls=false;v.preload="auto";
+  v.src=src.indexOf("#")<0?src+"#t=0.001":src;
   box.parentNode.replaceChild(v,box);v.id="player";fileVideo=v;
+  try{v.load()}catch(e){}
   // No video controls of its own: their seek bar and 10-second jumps were slow on the iPhone.
   // Jump with the lines (tap one) or Prev / Next; a tap on the video plays or stops it.
   var tl=document.createElement("div");tl.id="vtime";v.parentNode.appendChild(tl);
@@ -577,9 +588,95 @@ function startFilePlayer(src){
   var hideT=null;
   function showOv(){ov.classList.add("show");drawPlayIcon();if(hideT)clearTimeout(hideT);hideT=setTimeout(hideOv,3000)}
   function hideOv(){ov.classList.remove("show");if(hideT)clearTimeout(hideT);hideT=null}
-  function jump(d){seekFile(v.currentTime+d);var f=d<0?fl:fr;f.textContent=(d<0?"−":"+")+"10s";f.classList.add("on");setTimeout(function(){f.classList.remove("on")},50)}
-  $("vback").addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime-10);showOv()});
-  $("vfwd").addEventListener("click",function(ev){ev.stopPropagation();seekFile(v.currentTime+10);showOv()});
+  var seekPending=null,seekInFlight=null,seekWaitT=null,redrawDebounce=null,redrawTimer=null,redrawRvfc=0,redrawMuted=false;
+  v.__redraw=false;v.__redrawing=false;v.__wantPaused=true;v.__queuedBeforeReady=null;
+  function cancelRedraw(){
+    if(redrawDebounce){clearTimeout(redrawDebounce);redrawDebounce=null}
+    if(redrawTimer){clearTimeout(redrawTimer);redrawTimer=null}
+    if(redrawRvfc&&v.cancelVideoFrameCallback){try{v.cancelVideoFrameCallback(redrawRvfc)}catch(e){}redrawRvfc=0}
+    if(v.__redrawing){
+      if(v.__wantPaused&&!v.paused){try{v.pause()}catch(e){}}
+      v.muted=redrawMuted;
+      v.__redrawing=false;
+    }
+  }
+  function baseTime(){
+    if(typeof v.__queuedBeforeReady==="number")return v.__queuedBeforeReady;
+    if(seekPending!==null)return seekPending;
+    if(seekInFlight!==null&&v.seeking)return seekInFlight;
+    return v.currentTime||0;
+  }
+  v.__displayTime=function(){if(dragging)return dragT;return baseTime()};
+  function startSeek(t){
+    seekInFlight=t;
+    if(seekWaitT)clearTimeout(seekWaitT);
+    seekWaitT=setTimeout(function(){seekInFlight=null;seekWaitT=null},1500);
+    try{v.currentTime=t}catch(e){seekInFlight=null}
+  }
+  v.__applySeek=function(t,redrawIfPaused){
+    t=Number(t)||0;
+    if(redrawIfPaused)v.__redraw=v.__wantPaused;
+    cancelRedraw();
+    if(v.readyState<1){
+      v.__queuedBeforeReady=t;
+      try{v.load()}catch(e){}
+      return;
+    }
+    v.__queuedBeforeReady=null;
+    if(v.seeking&&seekInFlight!==null){seekPending=t;return}
+    seekPending=null;
+    if(!v.seeking&&Math.abs((v.currentTime||0)-t)<0.01){
+      if(v.__redraw&&v.paused)scheduleRedraw();
+      return;
+    }
+    startSeek(t);
+  };
+  function scheduleRedraw(){
+    if(redrawDebounce)clearTimeout(redrawDebounce);
+    redrawDebounce=setTimeout(function(){redrawDebounce=null;redrawPausedFrame()},55);
+  }
+  function redrawPausedFrame(){
+    if(!v.__wantPaused||!v.paused||!v.__redraw)return;
+    v.__redraw=false;
+    cancelRedraw();
+    v.__redrawing=true;
+    redrawMuted=v.muted;v.muted=true;
+    var done=false;
+    var finish=function(){
+      if(done)return;done=true;
+      if(redrawTimer){clearTimeout(redrawTimer);redrawTimer=null}
+      if(redrawRvfc&&v.cancelVideoFrameCallback){try{v.cancelVideoFrameCallback(redrawRvfc)}catch(e){}redrawRvfc=0}
+      if(v.__wantPaused&&!v.paused){try{v.pause()}catch(e){}}
+      v.muted=redrawMuted;
+      v.__redrawing=false;
+      if(lines.length&&mode==="free"&&!isPausing&&seekTarget===null){
+        var li2=findLineAt(v.currentTime||0);
+        if(li2!==cur)setCurrent(li2,{forcePos:true});
+      }
+      drawPlayIcon();syncButtons();
+    };
+    redrawTimer=setTimeout(finish,600);
+    var arm=function(){
+      if(done)return;
+      if(typeof v.requestVideoFrameCallback==="function"){
+        var waitFrame=function(){
+          redrawRvfc=v.requestVideoFrameCallback(function(now,meta){
+            redrawRvfc=0;
+            if(meta&&typeof meta.mediaTime==="number"&&Math.abs(meta.mediaTime-(v.currentTime||0))>1.5&&!done){waitFrame();return}
+            finish();
+          });
+        };
+        waitFrame();
+      }else{
+        setTimeout(finish,140);
+      }
+    };
+    var p=v.play();
+    if(p&&p.then)p.then(arm).catch(finish);else arm();
+  }
+  function jump(d){seekFile(baseTime()+d);var f=d<0?fl:fr;f.textContent=(d<0?"−":"+")+"10s";f.classList.add("on");setTimeout(function(){f.classList.remove("on")},50)}
+  $("vback").addEventListener("click",function(ev){ev.stopPropagation();seekFile(baseTime()-10);showOv()});
+  $("vfwd").addEventListener("click",function(ev){ev.stopPropagation();seekFile(baseTime()+10);showOv()});
   $("vplay").addEventListener("click",function(ev){ev.stopPropagation();$("playBtn").click();setTimeout(drawPlayIcon,150);showOv()});
   var lastTap=0,lastSide="",tapT=null,burstUntil=0;
   tap.addEventListener("click",function(ev){
@@ -590,27 +687,39 @@ function startFilePlayer(src){
     lastTap=now;lastSide=side;if(tapT)clearTimeout(tapT);
     tapT=setTimeout(function(){tapT=null;if(ov.classList.contains("show"))hideOv();else showOv()},side==="m"?0:300);
   });
-  // Drag or tap the bar. While the finger moves only the bar moves; the video jumps when it lifts.
+  // Drag or tap the bar. While the finger moves, the bar and active line preview; the video jumps when it lifts.
   var dragging=false,dragT=0;
-  function atX(ev){var r=sk.querySelector(".track").getBoundingClientRect();var k=Math.min(1,Math.max(0,((ev.clientX||0)-r.left)/(r.width||1)));return k*(v.duration||0)}
-  sk.addEventListener("pointerdown",function(ev){ev.stopPropagation();dragging=true;dragT=atX(ev);drawSeek(dragT);try{sk.setPointerCapture(ev.pointerId)}catch(e){}});
-  sk.addEventListener("pointermove",function(ev){if(!dragging)return;dragT=atX(ev);drawSeek(dragT)});
+  function atX(ev){var r=sk.querySelector(".track").getBoundingClientRect();var k=Math.min(1,Math.max(0,((ev.clientX||0)-r.left)/(r.width||1)));return k*fileDur()}
+  sk.addEventListener("pointerdown",function(ev){ev.stopPropagation();dragging=true;dragT=atX(ev);drawSeek(dragT);if(lines.length)setCurrent(findLineAt(dragT),{scroll:false});try{sk.setPointerCapture(ev.pointerId)}catch(e){}});
+  sk.addEventListener("pointermove",function(ev){if(!dragging)return;dragT=atX(ev);drawSeek(dragT);if(lines.length)setCurrent(findLineAt(dragT),{scroll:false})});
   sk.addEventListener("pointerup",function(ev){if(!dragging)return;dragging=false;seekFile(atX(ev))});
   sk.addEventListener("pointercancel",function(){dragging=false});
   sk.addEventListener("click",function(ev){ev.stopPropagation()});
   v.__dragging=function(){return dragging};
-  // iOS can move the time of a stopped video without drawing the new picture: play it for a
-  // moment, muted, and stop again.
+  // Coalesce rapid seeks, redraw paused frames after a real video frame is presented, and nudge
+  // iOS AVPlayer if playback stalls right after a seek.
   v.addEventListener("seeked",function(){
-    if(!v.paused||!v.__redraw)return;v.__redraw=false;
-    var was=v.muted;v.muted=true;
-    var p=v.play();var stop=function(){v.pause();v.muted=was};
-    if(p&&p.then)p.then(function(){setTimeout(stop,60)}).catch(function(){v.muted=was});else setTimeout(stop,60);
+    if(seekWaitT){clearTimeout(seekWaitT);seekWaitT=null}
+    seekInFlight=null;
+    if(seekPending!==null){var next=seekPending;seekPending=null;startSeek(next);return}
+    if(lines.length&&mode==="free"&&!isPausing&&seekTarget===null){
+      var li=findLineAt(v.currentTime||0);
+      if(li!==cur)setCurrent(li,{forcePos:true});
+    }
+    if(v.__wantPaused&&v.paused&&v.__redraw){scheduleRedraw();return}
+    if(!v.__wantPaused&&!v.paused){
+      var t0=v.currentTime||0;
+      setTimeout(function(){
+        if(!v.__wantPaused&&!v.paused&&!v.seeking&&!v.__redrawing&&Math.abs((v.currentTime||0)-t0)<0.05){
+          var p=v.play();if(p&&p.catch)p.catch(function(){});
+        }
+      },250);
+    }
   });
   player={
-    seekTo:function(t){try{v.currentTime=Number(t)||0}catch(e){}},
-    playVideo:function(){var p=v.play();if(p&&p.catch)p.catch(function(){})},
-    pauseVideo:function(){v.pause()},
+    seekTo:function(t){v.__applySeek(t,true)},
+    playVideo:function(){v.__wantPaused=false;v.__redraw=false;cancelRedraw();var p=v.play();if(p&&p.catch)p.catch(function(){})},
+    pauseVideo:function(){v.__wantPaused=true;cancelRedraw();v.pause()},
     getCurrentTime:function(){return v.currentTime||0},
     getPlayerState:function(){return playerState},
     setPlaybackRate:function(r){v.playbackRate=Number(r)||1},
@@ -628,13 +737,13 @@ function startFilePlayer(src){
   function readyNow(){if(!ready){ready=true;onPlayerReady()}}
   v.__ready=readyNow;
   v.addEventListener("canplay",readyNow);
-  v.addEventListener("playing",function(){readyNow();onPlayerState(1)});
-  v.addEventListener("pause",function(){onPlayerState(2)});
-  v.addEventListener("waiting",function(){onPlayerState(3)});
+  v.addEventListener("playing",function(){readyNow();if(v.__redrawing)return;v.__wantPaused=false;onPlayerState(1)});
+  v.addEventListener("pause",function(){if(v.__redrawing)return;v.__wantPaused=true;onPlayerState(2)});
+  v.addEventListener("waiting",function(){if(!v.__redrawing)onPlayerState(3)});
   // iOS does not always send "playing" again after "waiting" (or after a tap on the video's own
   // play button), so the page thought the video stood still and the lines did not follow. The
   // time moving while the video is not paused is the proof that it plays.
-  v.addEventListener("timeupdate",function(){if(!v.paused&&!v.ended&&playerState!==1)onPlayerState(1)});
+  v.addEventListener("timeupdate",function(){if(!v.__redrawing&&!v.paused&&!v.ended&&playerState!==1){v.__wantPaused=false;onPlayerState(1)}});
   v.addEventListener("ended",function(){onPlayerState(0)});
   v.addEventListener("error",function(){var b=$("banner");if(b){b.textContent="The video file can't play here.";b.classList.add("show")}});
 }
