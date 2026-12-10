@@ -420,11 +420,31 @@ function compareLines(a, b) {
   return a.s - b.s;
 }
 
+// Some channels put a space between every character ("今 天 我") and add the pinyin
+// after the characters ("今天我 jīn tiān wǒ"). Join the characters again and drop that
+// pinyin, so words can be found and the page shows its own pinyin once.
+var HAN = "\u3400-\u9fff\uf900-\ufaff";
+var CJK_PUNCT = "\u3000-\u303f\uff00-\uffef";
+var TONE = /[\u0101\u00e1\u01ce\u00e0\u0113\u00e9\u011b\u00e8\u012b\u00ed\u01d0\u00ec\u014d\u00f3\u01d2\u00f2\u016b\u00fa\u01d4\u00f9\u01d6\u01d8\u01da\u01dc]/i;
+function cleanChineseLine(text) {
+  var t = String(text);
+  if (!new RegExp("[" + HAN + "]").test(t)) return t.trim();
+  var both = "[" + HAN + CJK_PUNCT + "]";
+  t = t.replace(new RegExp("(" + both + ")\\s+(?=" + both + ")", "g"), "$1");
+  // A run of 2 or more Latin words with at least one tone mark is pinyin.
+  t = t.replace(/[A-Za-z\u00C0-\u024F']+(?:[\s,.;:!?'"\u2019-]+[A-Za-z\u00C0-\u024F']+)+[,.;:!?]*/g, function (run) {
+    return TONE.test(run) ? " " : run;
+  });
+  return t.replace(/\s+/g, " ").replace(new RegExp("\\s+(?=[" + CJK_PUNCT + "])", "g"), "").trim();
+}
+
 function makeLesson(input, dict, now) {
   var normalized = normalizeLines(input.lines);
   var lines = [];
   for (var i = 0; i < normalized.length; i++) {
-    var tokens = segment(normalized[i].t, dict);
+    var text = cleanChineseLine(normalized[i].t);
+    if (!text) continue;
+    var tokens = segment(text, dict);
     var words = [];
     for (var j = 0; j < tokens.length; j++) {
       words.push([tokens[j], readingOf(tokens, j, dict)]);
@@ -432,7 +452,7 @@ function makeLesson(input, dict, now) {
     lines.push({ s: roundTime(normalized[i].s), e: roundTime(normalized[i].e), w: words });
   }
   return {
-    v: 1,
+    v: 2,
     id: input.id,
     title: input.title,
     source: input.source,
@@ -1175,6 +1195,21 @@ async function lessonFromYouTube(id) {
 // When the dictionary is there later, split those lines again and save.
 async function withReadings(lesson) {
   if (!lesson) return lesson;
+  // Lessons from before version 2 kept spaces between characters and the video's own pinyin:
+  // make them again from their text (the line where you stopped is kept).
+  if ((Number(lesson.v) || 1) < 2) {
+    const dict = await getDictMap();
+    if (dict.size) {
+      const text = lesson.lines.map(x => ({ s: x.s, e: x.e, t: x.w.map(w => w[0]).join("") }));
+      const fresh = makeLesson({ id: lesson.id, title: lesson.title, source: lesson.source, track: lesson.track, lines: text }, dict, new Date());
+      if (fresh.lines.length) {
+        fresh.created = lesson.created || fresh.created;
+        fresh.last = Math.min(lesson.last || 0, fresh.lines.length - 1);
+        saveLesson(fresh);
+        return fresh;
+      }
+    }
+  }
   const cjk = /[\u3400-\u9fff]/;
   const bad = lesson.lines.filter(x => x.w.some(w => cjk.test(w[0]) && !w[1]));
   if (!bad.length) return lesson;

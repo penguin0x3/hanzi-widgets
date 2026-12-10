@@ -216,6 +216,21 @@ async function lessonFromYouTube(id) {
 // When the dictionary is there later, split those lines again and save.
 async function withReadings(lesson) {
   if (!lesson) return lesson;
+  // Lessons from before version 2 kept spaces between characters and the video's own pinyin:
+  // make them again from their text (the line where you stopped is kept).
+  if ((Number(lesson.v) || 1) < 2) {
+    const dict = await getDictMap();
+    if (dict.size) {
+      const text = lesson.lines.map(x => ({ s: x.s, e: x.e, t: x.w.map(w => w[0]).join("") }));
+      const fresh = makeLesson({ id: lesson.id, title: lesson.title, source: lesson.source, track: lesson.track, lines: text }, dict, new Date());
+      if (fresh.lines.length) {
+        fresh.created = lesson.created || fresh.created;
+        fresh.last = Math.min(lesson.last || 0, fresh.lines.length - 1);
+        saveLesson(fresh);
+        return fresh;
+      }
+    }
+  }
   const cjk = /[\u3400-\u9fff]/;
   const bad = lesson.lines.filter(x => x.w.some(w => cjk.test(w[0]) && !w[1]));
   if (!bad.length) return lesson;

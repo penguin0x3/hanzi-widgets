@@ -121,7 +121,7 @@ check("银行 is one word with pinyin yínháng", L && words(0).includes("银行
 check("我们 and 一起 are words", L && words(0).includes("我们") && words(0).includes("一起"));
 check("了 after a verb reads le", L && py(1, "了") === "le");
 check("punctuation has no pinyin", L && py(0, "。") === "");
-check("two caption parts are joined with a space", L && L.lines[1].w.map(w => w[0]).join("") === "我吃了饭， 你呢？");
+check("two caption parts are joined (no space left between Chinese)", L && L.lines[1].w.map(w => w[0]).join("") === "我吃了饭，你呢？");
 check("the practice page opens with the localhost base URL", o.html.length === 1 && o.bases[0] === "https://localhost" && o.presented === 1);
 check("the page has the video id and the YouTube player API", o.html[0].includes(ID) && o.html[0].includes("youtube.com/iframe_api"));
 check("caption text with </script> cannot break the page", !/<\/script><b>标题/.test(o.html[0]));
@@ -260,6 +260,25 @@ o = await run({ dir, alerts: ["Starter", -1] });
 check("starter videos: Back opens nothing", o.html.length === 0);
 const starterIds = [...fs.readFileSync(path.join(ROOT, "shadow", "main.js"), "utf8").matchAll(/\{ id: "([A-Za-z0-9_-]{11})", level/g)].map(m => m[1]);
 check("starter videos: 10 different valid ids", starterIds.length === 10 && new Set(starterIds).size === 10);
+
+// ---------- spaced characters and the video's own pinyin ----------
+dir = newDir();
+fs.writeFileSync(path.join(dir, "dict.txt"), DICT);
+const SPACED = JSON.stringify({ events: [
+  { tStartMs: 1000, dDurationMs: 3000, segs: [{ utf8: "今 天 我 请 蔚 萱 和 我 来 看 一 个 电 影\njīn tiān wǒ qǐng Wèi Xuān hé wǒ lái kàn yí gè diàn yǐng" }] },
+  { tStartMs: 4000, dDurationMs: 2000, segs: [{ utf8: "我 选 你 准 备 好 了 吗 wǒ xuǎn nǐ zhǔn bèi hǎo le ma" }] },
+] });
+o = await run({ dir, shared: "https://youtu.be/SPACEDxx001", capture: [{ ...okCapture, text: SPACED }] });
+L = readLesson(dir, "SPACEDxx001");
+check("spaced characters are joined into words", L.lines[0].w.some(w => w[0] === "电影") && L.lines[1].w.some(w => /^准备/.test(w[0])));
+check("the video's own pinyin is dropped", !L.lines.some(x => x.w.some(w => /[a-z]/.test(w[0]))) && L.v === 2);
+const old = { v: 1, id: "OLDLESSON01", title: "old", last: 1, lines: [
+  { s: 1, e: 3, w: "今 天 jīn tiān".split("").map(c => [c, ""]) }, { s: 3, e: 5, w: [["我", "wǒ"], ["们", "men"]] } ] };
+fs.writeFileSync(lessonFile(dir, "OLDLESSON01"), JSON.stringify(old));
+o = await run({ dir, shared: "https://youtu.be/OLDLESSON01" });
+L = readLesson(dir, "OLDLESSON01");
+check("an old lesson is made again when opened, and keeps its line", L.v === 2 && L.lines[0].w.map(w => w[0]).join("|") === "今天" && L.last === 1 && o.urls.length === 0 && o.html.length === 1);
+check("lesson.js: English words in a Chinese line are kept", lessonJS0.cleanChineseLine("我喜欢 Harry Potter。") === "我喜欢 Harry Potter。");
 
 // ---------- lesson logic (shadow/lesson.js) ----------
 const lessonJS = require(path.join(ROOT, "shadow", "lesson.js"));
