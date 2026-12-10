@@ -323,24 +323,56 @@ function cleanPath(p) {
 }
 const baseName = p => String(p).split("/").pop();
 const errText = e => String((e && e.message) || e || "unknown error").slice(0, 200);
-// Read a text file. Tries 3 ways; lastError keeps the reason when all fail.
+// A file from another app (OneDrive) may still be in the cloud: ask iOS to bring it down first.
+async function fetchDown(p) {
+  for (const f of [local, fm]) {
+    try { if (f.fileExists(p) && !f.isFileDownloaded(p)) await f.downloadFileFromiCloud(p); } catch (e) {}
+  }
+}
+// What the app sees of a file, for the error message: exists, downloaded, size in KB.
+function fileState(p) {
+  const yn = f => { try { return f() ? "yes" : "no"; } catch (e) { return "?"; } };
+  let kb = "?";
+  try { kb = String(local.fileSize(p)); } catch (e) {}
+  return "exists " + yn(() => local.fileExists(p)) + ", downloaded " + yn(() => local.isFileDownloaded(p)) + ", " + kb + " KB";
+}
+// Read a text file. Tries 3 ways; an empty answer counts as a fail, so the next way is tried.
+// lastError keeps the reason when all fail.
 let lastError = "";
-function readAny(p) {
-  lastError = "";
-  try { if (local.fileExists(p)) return local.readString(p); } catch (e) { lastError = errText(e); }
-  try { if (fm.fileExists(p)) return fm.readString(p); } catch (e) { lastError = errText(e); }
-  try { const d = Data.fromFile(p); if (d) return d.toRawString(); } catch (e) { lastError = errText(e); }
-  if (!lastError) lastError = "the file is not there";
+async function readAny(p) {
+  await fetchDown(p);
+  const why = [];
+  const ways = [
+    ["readString", () => local.readString(p)],
+    ["iCloud readString", () => fm.readString(p)],
+    ["Data", () => { const d = Data.fromFile(p); return d ? d.toRawString() : null; }],
+  ];
+  for (const [name, read] of ways) {
+    try { const t = read(); if (t) return t; why.push(name + ": empty"); }
+    catch (e) { why.push(name + ": " + errText(e)); }
+  }
+  lastError = fileState(p) + ". " + why.join("; ");
   return null;
 }
 // Copy the video. copy() can fail for a file from another app (OneDrive), so read and write it too.
-function copyAny(from, to) {
-  let why = "";
-  try { local.copy(from, to); if (local.fileExists(to)) return ""; } catch (e) { why = errText(e); }
-  try { if (local.fileExists(to)) local.remove(to); } catch (e) {}
-  try { const d = local.read(from); if (d) { local.write(to, d); if (local.fileExists(to)) return ""; } } catch (e) { why = errText(e); }
-  try { const d = Data.fromFile(from); if (d) { local.write(to, d); if (local.fileExists(to)) return ""; } } catch (e) { why = errText(e); }
-  return why || "the file is not there";
+// A copy of 0 KB counts as a fail.
+async function copyAny(from, to) {
+  await fetchDown(from);
+  const ok = () => { try { return local.fileExists(to) && local.fileSize(to) > 0; } catch (e) { return false; } };
+  const clear = () => { try { if (local.fileExists(to)) local.remove(to); } catch (e) {} };
+  const why = [];
+  const ways = [
+    ["copy", () => local.copy(from, to)],
+    ["read", () => { const d = local.read(from); if (!d) throw new Error("empty"); local.write(to, d); }],
+    ["Data", () => { const d = Data.fromFile(from); if (!d) throw new Error("empty"); local.write(to, d); }],
+  ];
+  for (const [name, run] of ways) {
+    clear();
+    try { run(); if (ok()) return ""; why.push(name + ": empty copy"); }
+    catch (e) { why.push(name + ": " + errText(e)); }
+  }
+  clear();
+  return fileState(from) + ". " + why.join("; ");
 }
 
 // My videos: Add video, your video lessons (with the line you are on), Delete. null = Back.
@@ -395,7 +427,7 @@ async function videoLesson(video, sub) {
   // The same video added again: open its lesson where you stopped.
   const old = await loadLesson(id);
   if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) return await withReadings(old);
-  const text = readAny(sub);
+  const text = await readAny(sub);
   if (!text) { await info("Could not read the subtitles", baseName(sub) + ": " + lastError + "\n\nIf it is in OneDrive, open it in the Files app once first, then try again."); return null; }
   const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
   if (!lines.length) { await info("No lines found", "The subtitle file is empty or not .srt / .vtt."); return null; }
@@ -404,7 +436,7 @@ async function videoLesson(video, sub) {
     if (!local.fileExists(VIDEO_DIR)) local.createDirectory(VIDEO_DIR, true);
     const copy = local.joinPath(VIDEO_DIR, file);
     if (local.fileExists(copy)) local.remove(copy);
-    why = copyAny(video, copy);
+    why = await copyAny(video, copy);
   } catch (e) { why = errText(e); }
   if (why) {
     await info("Could not copy the video", baseName(video) + ": " + why + "\n\nIf it is in OneDrive, open it in the Files app once first, then try again.");
