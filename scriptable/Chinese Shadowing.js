@@ -1026,7 +1026,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: f
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 f";
+const VERSION = "2026-12-10 g";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -1497,15 +1497,6 @@ const STARTERS = [
   { id: "o9ux0wOcu3U", level: "HSK 2-3", title: "Easy movie talk (Xiaogua Chinese, 14 min)" },
   { id: "0WsXRQFkY4s", level: "HSK 3", title: "Stories about happiness (Chinese Daily Podcast, 17 min)" },
 ];
-async function starters() {
-  const a = new Alert();
-  a.title = "Starter videos";
-  a.message = "Easy videos with Chinese captions. Easiest first.";
-  for (const v of STARTERS) a.addAction(v.level + "  " + v.title);
-  a.addCancelAction("Back");
-  const i = await a.presentSheet();
-  return i >= 0 ? await openVideo(STARTERS[i].id) : null;
-}
 
 // Lessons saved before the title fix are called "YouTube" (or their id): ask YouTube for the real title once.
 async function fixTitle(l) {
@@ -1521,28 +1512,44 @@ async function fixTitle(l) {
   } catch (e) {}
 }
 
-// YouTube: your YouTube lessons, starter videos, a link, or an .srt file. null = Back.
+// YouTube: two buttons, the video list and Paste link. null = Back.
 async function youtubeMenu() {
+  for (;;) {
+    const a = new Alert();
+    a.title = "YouTube";
+    a.addAction("Video list");
+    a.addAction("Paste YouTube link");
+    a.addCancelAction("Back");
+    const i = await a.presentSheet();
+    if (i < 0) return null;
+    if (i === 1) {
+      const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
+      if (id) return await openVideo(id);
+      continue;
+    }
+    const lesson = await videoList();
+    if (lesson) return lesson;
+  }
+}
+
+// One list: your YouTube lessons first (with the line you are on), then the starter
+// videos you have not opened yet. "Delete a lesson" is last. null = Back.
+async function videoList() {
   const lessons = (await listLessons()).filter(l => l.source !== "video");
   for (const l of lessons) await fixTitle(l);
+  const have = new Set(lessons.map(l => l.id));
+  const fresh = STARTERS.filter(v => !have.has(v.id));
   const a = new Alert();
-  a.title = "YouTube";
-  a.message = lessons.length ? "Pick a lesson, or add a video." : "No lessons yet. Pick a starter video, or paste a link.";
-  a.addAction("Paste YouTube link");
-  a.addAction("Starter videos (HSK 1-3)");
-  a.addAction("Import .srt / .vtt file");
+  a.title = "Video list";
+  a.message = lessons.length ? "Your lessons first, then easy videos to start." : "Easy videos with Chinese captions. Easiest first.";
   for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
+  for (const v of fresh) a.addAction(v.level + "  " + v.title);
   if (lessons.length) a.addDestructiveAction("Delete a lesson");
   a.addCancelAction("Back");
   const i = await a.presentSheet();
   if (i < 0) return null;
-  if (i === 0) {
-    const id = await askLink("Paste a YouTube link (a video with Chinese captions).");
-    return id ? await openVideo(id) : null;
-  }
-  if (i === 1) return await starters();
-  if (i === 2) return await importSubtitles(null, null);
-  if (i - 3 < lessons.length) return await withReadings(await loadLesson(lessons[i - 3].id));
+  if (i < lessons.length) return await withReadings(await loadLesson(lessons[i].id));
+  if (i < lessons.length + fresh.length) return await openVideo(fresh[i - lessons.length].id);
   const d = new Alert();
   d.title = "Delete which lesson?";
   lessons.forEach(l => d.addDestructiveAction(l.title));
