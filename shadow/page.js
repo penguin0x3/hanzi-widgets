@@ -67,7 +67,7 @@ body{background:${t.bg};color:${t.fg};font-family:-apple-system,"SF Pro Text","P
 #title{font-size:13px;font-weight:600;line-height:1.3;color:${t.muted};padding:0 4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #banner{display:none;position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 30vh);z-index:31;background:#B3261E;color:#fff;font-size:14px;line-height:1.35;padding:10px 16px}
 #banner.show{display:block}
-#lines{padding:calc(env(safe-area-inset-top) + 30vh + 12px) 12px 190px}
+#lines{padding:calc(env(safe-area-inset-top) + 30vh + 12px) 12px 140px}
 .line{position:relative;height:124px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;border-radius:14px;padding:10px 14px 12px;margin:0 0 8px;background:rgba(255,255,255,.6);border:2px solid transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;scroll-margin-top:calc(env(safe-area-inset-top) + 30vh + 12px)}
 .line.active{background:#fff;border-color:${t.accent}}
 .words{font-size:22px;line-height:1.5;word-break:break-word}
@@ -85,7 +85,7 @@ body.hide-hanzi .hz{visibility:hidden}
 .sbar{display:none;position:absolute;left:14px;right:14px;bottom:6px;height:4px;border-radius:99px;background:rgba(0,0,0,.08);overflow:hidden}
 .sbar.on{display:block}
 .sfill{height:100%;width:100%;background:${t.accent2};border-radius:99px}
-#card{display:none;position:fixed;left:12px;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));z-index:50;background:#fff;color:${t.fg};border-radius:22px;padding:16px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.22)}
+#card{display:none;position:fixed;left:12px;right:12px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:50;background:#fff;color:${t.fg};border-radius:22px;padding:16px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.22)}
 #card.show{display:block;animation:up .18s ease-out}
 @keyframes up{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 #cardWord{font-family:"PingFang SC",sans-serif;font-size:32px;font-weight:600;line-height:1.2}
@@ -95,24 +95,24 @@ body.hide-hanzi .hz{visibility:hidden}
 .cardBtns{display:flex;gap:8px;margin-top:14px}
 .cardBtns button{flex:1;height:42px;font-size:15px;border-radius:12px;background:rgba(0,0,0,.05);color:${t.fg}}
 .cardBtns #saveBtn{background:${t.accent};color:#fff}
-#bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border-top:.5px solid rgba(0,0,0,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border-top:.5px solid rgba(0,0,0,.12);padding:6px 12px calc(6px + env(safe-area-inset-bottom))}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.row+.row{margin-top:10px}
+.row+.row{margin-top:6px}
 button{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:${t.fg};font-family:inherit;font-size:14px;font-weight:600;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 button:active{opacity:.6}
-.ctl{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;height:52px;justify-content:center;font-size:11px;font-weight:600;color:${t.fg}}
-.ctl svg{width:26px;height:26px;fill:currentColor}
-#playBtn{flex:0 0 60px;width:60px;height:60px;border-radius:50%;background:${t.accent};color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.18)}
-#playBtn svg{width:28px;height:28px;fill:#fff}
+.ctl{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;height:42px;justify-content:center;font-size:10px;font-weight:600;color:${t.fg}}
+.ctl svg{width:21px;height:21px;fill:currentColor}
+#playBtn{flex:0 0 46px;width:46px;height:46px;border-radius:50%;background:${t.accent};color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.16)}
+#playBtn svg{width:22px;height:22px;fill:#fff}
 #repeatBtn.loopOn{color:${t.accent}}
 #repeatBtn.loopOn svg{background:${t.accent};fill:#fff;border-radius:8px;padding:2px}
-.seg{display:flex;background:rgba(0,0,0,.06);border-radius:12px;padding:3px;flex:0 0 auto}
-.seg button{height:34px;min-width:46px;padding:0 8px;border-radius:9px;font-size:13px;color:${t.muted}}
+.seg{display:flex;background:rgba(0,0,0,.06);border-radius:10px;padding:2px;flex:0 0 auto}
+.seg button{height:28px;min-width:42px;padding:0 6px;border-radius:8px;font-size:12px;color:${t.muted}}
 .seg button.on{background:#fff;color:${t.fg};box-shadow:0 1px 4px rgba(0,0,0,.12)}
 .chips{display:flex;gap:6px}
-.chip{height:40px;padding:0 12px;border-radius:12px;background:rgba(0,0,0,.06);color:${t.muted};font-size:13px}
+.chip{height:32px;padding:0 10px;border-radius:10px;background:rgba(0,0,0,.06);color:${t.muted};font-size:12px}
 .chip.on{background:${t.accent};color:#fff}
-.chip.hz2{font-family:"PingFang SC",sans-serif;font-size:16px;min-width:40px;padding:0 10px}
+.chip.hz2{font-family:"PingFang SC",sans-serif;font-size:14px;min-width:36px;padding:0 8px}
 </style>
 </head>
 <body>
