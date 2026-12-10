@@ -449,7 +449,7 @@ function onPlayerState(state){
   if(state===1&&!window.__ccOff){window.__ccOff=true;ccOff();setTimeout(ccOff,1500)}
   syncButtons();
 }
-// A video file next to the page (from the OneDrive folder): the HTML5 player, with the same
+// A video file next to the page (from My videos): the HTML5 player, with the same
 // small set of calls the page uses on the YouTube player.
 function startFilePlayer(src){
   var box=$("player");var v=document.createElement("video");

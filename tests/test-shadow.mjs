@@ -195,7 +195,7 @@ check("cancel the link: no lesson, no page", o.html.length === 0);
 // ---------- library ----------
 o = await run({ dir, alerts: [-1] });
 const lib = o.alerts[0];
-check("no link: the first screen has two buttons, YouTube and My videos", lib.title === "Chinese Shadowing" && lib.actions.join("|") === "YouTube|My videos (OneDrive)");
+check("no link: the first screen has two buttons, YouTube and My videos", lib.title === "Chinese Shadowing" && lib.actions.join("|") === "YouTube|My videos");
 o = await run({ dir, alerts: ["YouTube", -1] });
 const yt = o.alerts[1];
 check("YouTube has two buttons, Video list and Paste link", yt.title === "YouTube" && yt.actions.join("|") === "Video list|Paste YouTube link");
@@ -293,48 +293,46 @@ check("an old lesson is made again when opened, and keeps its line", L.v === 2 &
 check("lesson.js: a name before the video's pinyin is kept", lessonJS0.cleanChineseLine("我 是 Luna\nwǒ shì Luna") === "我是 Luna" && lessonJS0.cleanChineseLine("欢 迎 来 到 XiaoguaChinese huān yíng lái dào XiaoguaChinese") === "欢迎来到 XiaoguaChinese");
 check("lesson.js: English words in a Chinese line are kept", lessonJS0.cleanChineseLine("我喜欢 Harry Potter。") === "我喜欢 Harry Potter。");
 
-// ---------- my videos (add a video with the file picker) ----------
+// ---------- my videos (the iCloud folder: one tap opens a video) ----------
 dir = newDir();
 fs.writeFileSync(path.join(dir, "dict.txt"), DICT);
+const vids = path.join(dir, "Chinese Shadowing");
 o = await run({ dir, alerts: ["My videos", -1] });
-check("my videos when empty: Add video and Back only", o.alerts[1].title === "My videos" && o.alerts[1].actions.join("|") === "Add video" && o.html.length === 0);
-const vids = path.join(dir, "onedrive");
-fs.mkdirSync(vids);
+check("my videos when empty: no rows, says where videos go, makes the folder", o.alerts[1].title === "My videos" && o.alerts[1].actions.length === 0 && o.alerts[1].message.includes("iCloud Drive > Scriptable > Chinese Shadowing") && fs.existsSync(vids) && o.html.length === 0);
 fs.writeFileSync(path.join(vids, "talk one.MP4"), "fake video 1");
 fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
 fs.writeFileSync(path.join(vids, "talk two.mp4"), "fake video 2");
-fs.writeFileSync(path.join(vids, "talk two.srt"), SRT);
+fs.writeFileSync(path.join(vids, ".talk three.mp4.icloud"), "");
+fs.writeFileSync(path.join(vids, "talk three.SRT"), SRT);
 fs.writeFileSync(path.join(vids, "notes.txt"), "x");
-o = await run({ dir, alerts: ["My videos", "Add video", -1], picks: [] });
-check("add video, cancel the picker: back to My videos, nothing saved", o.alerts.map(x => x.title).join("|") === "Chinese Shadowing|My videos|My videos|Chinese Shadowing" && o.html.length === 0);
-o = await run({ dir, alerts: ["My videos", "Add video", -1], picks: [path.join(vids, "talk two.mp4")] });
-check("add video with no subtitle file: nothing opens", o.html.length === 0 && !fs.existsSync(path.join(dir, "shadow-video", "x")));
-o = await run({ dir, alerts: ["My videos", "Add video", -1, -1], picks: [path.join(vids, "notes.txt")] });
-check("add a file that is not a video: says so", o.alerts.some(a => a.title === "Not a video") && o.html.length === 0);
-o = await run({ dir, alerts: ["My videos", "Add video"], picks: [path.join(vids, "talk one.MP4"), path.join(vids, "talk one.srt")] });
+o = await run({ dir, alerts: ["My videos", -1] });
+check("my videos lists every video in the folder, also one still in the cloud", o.alerts[1].actions.join("|") === "talk two  (no subtitles yet)|talk three  (new)|talk one  (new)|Delete a video");
+o = await run({ dir, alerts: ["My videos", "talk two", -1, -1] });
+check("a video with no subtitle file: says so, nothing opens", o.alerts.some(a => a.title === "No subtitles yet") && o.html.length === 0);
+o = await run({ dir, alerts: ["My videos", "talk three", -1, -1] });
+check("a video that can not come down from iCloud: says so with the reason, nothing opens", o.alerts.some(a => a.title === "Could not copy the video" && a.message.includes("talk three.mp4")) && o.html.length === 0);
+o = await run({ dir, alerts: ["My videos", "talk one"] });
 const cache = path.join(dir, "shadow-video");
 const vlesson = fs.readdirSync(path.join(dir, "shadow")).filter(f => /^v.{10}\.json$/.test(f)).map(f => JSON.parse(fs.readFileSync(path.join(dir, "shadow", f), "utf8")))[0];
-check("add video and its .srt: a lesson is saved and opens", !!vlesson && vlesson.source === "video" && vlesson.title === "talk one" && vlesson.file === vlesson.id + ".mp4" && vlesson.lines.length === 2 && o.html.length === 1);
+check("one tap on a video: a lesson is saved and opens", !!vlesson && vlesson.source === "video" && vlesson.title === "talk one" && vlesson.file === vlesson.id + ".mp4" && vlesson.lines.length === 2 && o.html.length === 1 && o.alerts.length === 2);
 check("the video is copied to the iPhone folder, and the page is loaded from a file", fs.readFileSync(path.join(cache, vlesson.file), "utf8") === "fake video 1" && fs.readdirSync(cache).includes("practice.html") && (o.files || []).length === 1 && o.bases[0] === "file");
 check("the page plays the video file, not YouTube", o.html[0].includes('"video":"' + vlesson.id + '.mp4"'));
-o = await run({ dir, alerts: ["My videos", "Add video"], picks: [path.join(vids, "talk two.srt"), path.join(vids, "talk two.mp4")] });
-check("the .srt can be picked first", o.html.length === 1 && fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 2);
 check("a video lesson is not listed under YouTube", !(await run({ dir, alerts: ["YouTube", "Video list", -1, -1, -1] })).alerts[2].actions.some(a => a.startsWith("talk one")));
-{ const vp = path.join(dir, "shadow", vlesson.id + ".json"); const sv = JSON.parse(fs.readFileSync(vp, "utf8")); sv.last = 1; fs.writeFileSync(vp, JSON.stringify(sv));
-  const r = await run({ dir, alerts: ["My videos", "Add video"], picks: [path.join(vids, "talk one.MP4"), path.join(vids, "talk one.srt")] });
-  check("adding the same video again opens its lesson where you stopped", r.html.length === 1 && r.html[0].includes("START_LINE=1") && JSON.parse(fs.readFileSync(vp, "utf8")).last === 1); }
-const tmpPick = path.join(dir, "tmp"); fs.mkdirSync(tmpPick); fs.copyFileSync(path.join(vids, "talk two.mp4"), path.join(tmpPick, "talk three.mp4")); fs.copyFileSync(path.join(vids, "talk two.srt"), path.join(tmpPick, "talk three.srt"));
-o = await run({ dir, alerts: ["My videos", "Add video"], picks: [path.join(tmpPick, "talk three.mp4"), path.join(tmpPick, "talk three.srt")] });
-check("temporary picked files are removed after the copy", o.html.length === 1 && fs.readdirSync(tmpPick).length === 0);
-fs.rmSync(path.join(vids, "talk one.MP4")); // the OneDrive copy can go: the iPhone copy is kept
-{ // My videos reopens the saved lesson at the line where you stopped, without picking again
+{ // My videos reopens the saved lesson at the line where you stopped
   const vp = path.join(dir, "shadow", vlesson.id + ".json");
   const saved = JSON.parse(fs.readFileSync(vp, "utf8")); saved.last = 1; fs.writeFileSync(vp, JSON.stringify(saved));
-  const r = await run({ dir, alerts: ["My videos", a => a.actions.findIndex(x => x.startsWith("talk one"))] });
-  check("My videos lists the saved video and reopens it at its line", r.alerts[1].actions.some(x => x === "talk one  (2/2)") && r.html.length === 1 && r.html[0].includes("START_LINE=1"));
+  let r = await run({ dir, alerts: ["My videos", "talk one"] });
+  check("My videos shows the line you are on and reopens the video there", r.alerts[1].actions.includes("talk one  (2/2)") && r.html.length === 1 && r.html[0].includes("START_LINE=1") && JSON.parse(fs.readFileSync(vp, "utf8")).last === 1);
+  fs.rmSync(path.join(vids, "talk one.MP4")); fs.rmSync(path.join(vids, "talk one.srt")); // gone from iCloud: the iPhone copy is kept
+  r = await run({ dir, alerts: ["My videos", "talk one"] });
+  check("a video removed from iCloud is still listed and plays from the iPhone copy", r.alerts[1].actions.includes("talk one  (2/2)") && r.html.length === 1 && r.html[0].includes("START_LINE=1"));
 }
+fs.writeFileSync(path.join(vids, "talk one.MP4"), "fake video 1");
+fs.writeFileSync(path.join(vids, "talk one.srt"), SRT);
 o = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk one"), -1] });
-check("delete a video removes its lesson and its iPhone copy", !fs.existsSync(path.join(dir, "shadow", vlesson.id + ".json")) && !fs.existsSync(path.join(cache, vlesson.file)) && fs.readdirSync(cache).filter(f => !f.endsWith(".html")).length === 2);
+check("delete a video removes its lesson, its iPhone copy and its iCloud files", !fs.existsSync(path.join(dir, "shadow", vlesson.id + ".json")) && !fs.existsSync(path.join(cache, vlesson.file)) && !fs.existsSync(path.join(vids, "talk one.MP4")) && !fs.existsSync(path.join(vids, "talk one.srt")) && fs.existsSync(path.join(vids, "talk two.mp4")));
+o = await run({ dir, alerts: ["My videos", "Delete a video", a => a.actions.indexOf("talk three"), -1] });
+check("delete a video that is still in the cloud removes its placeholder", !fs.existsSync(path.join(vids, ".talk three.mp4.icloud")) && !fs.existsSync(path.join(vids, "talk three.SRT")));
 fs.writeFileSync(path.join(dir, "shadow", "vGONE000001.json"), JSON.stringify(Object.assign({}, vlesson, { id: "vGONE000001", title: "gone", file: "vGONE000001.mp4" })));
 o = await run({ dir, alerts: ["My videos", "gone"] });
 check("a lesson whose iPhone copy is missing: says so, no page", o.alerts.some(a => a.title === "Video not found") && o.html.length === 0);

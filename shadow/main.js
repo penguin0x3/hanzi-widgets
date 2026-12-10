@@ -14,7 +14,7 @@ const SHADOW_DEFAULTS = { showPinyin: true, showHanzi: true, speed: 1, shadow: f
 // The page is loaded with this base URL, so the YouTube player sees a normal web origin.
 const PAGE_BASE = "https://localhost";
 // Shown in the library, so you can see which version the phone runs.
-const VERSION = "2026-12-10 i";
+const VERSION = "2026-12-10 j";
 
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
@@ -295,15 +295,17 @@ async function importSubtitles(path, id) {
   return lesson;
 }
 
-// ---------- my videos (your own video files, for example Red Note videos in OneDrive) ----------
-// On the iPhone, OneDrive lets an app pick files but not a whole folder, so each video is added
-// once with the file picker: the video, then its .srt / .vtt (made on the Mac with tools/make_srt.sh).
-// The video is copied to Scriptable's own folder on the iPhone (not iCloud) and kept there until
-// you delete it, so the lesson opens again without picking.
+// ---------- my videos (your own video files, for example Red Note videos) ----------
+// Videos and their .srt / .vtt sit in iCloud Drive > Scriptable > Chinese Shadowing (the Mac puts
+// them there: tools/make_srt.sh). That folder is Scriptable's own, so the script can list it with
+// no file picker. A file of another app (OneDrive, Google Drive) can not be read this way on iOS.
+// When you open a video the first time, it is copied to Scriptable's folder on the iPhone, so it
+// plays offline next time.
 const VIDEO_EXT = /\.(mp4|mov|m4v)$/i;
 const SUB_EXT = /\.(srt|vtt)$/i;
 const local = FileManager.local();
 const VIDEO_DIR = local.joinPath(local.documentsDirectory(), "shadow-video");
+const INBOX = fm.joinPath(DOCS, "Chinese Shadowing");
 
 // A stable 11-character id from the file name, so adding the same video again finds its lesson.
 function fileId(name) {
@@ -311,23 +313,11 @@ function fileId(name) {
   for (const ch of name) { const c = ch.codePointAt(0); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 33) + c) >>> 0; }
   return ("v" + h1.toString(36) + h2.toString(36) + "0000000000").slice(0, 11);
 }
-async function pickFile() {
-  try { const p = await DocumentPicker.openFile(); return p ? cleanPath(Array.isArray(p) ? p[0] : p) : null; }
-  catch (e) { return null; } // cancelled
-}
-// Some pickers give a "file://" link with %20 for spaces: turn it into a plain path.
-function cleanPath(p) {
-  let s = String(p);
-  if (/^file:\/\//i.test(s)) { s = s.replace(/^file:\/\//i, ""); try { s = decodeURIComponent(s); } catch (e) {} }
-  return s;
-}
 const baseName = p => String(p).split("/").pop();
 const errText = e => String((e && e.message) || e || "unknown error").slice(0, 200);
-// A file from another app (OneDrive) may still be in the cloud: ask iOS to bring it down first.
+// A file in iCloud may not be on the iPhone yet: bring it down first.
 async function fetchDown(p) {
-  for (const f of [local, fm]) {
-    try { if (f.fileExists(p) && !f.isFileDownloaded(p)) await f.downloadFileFromiCloud(p); } catch (e) {}
-  }
+  try { await fm.downloadFileFromiCloud(p); } catch (e) {}
 }
 // What the app sees of a file, for the error message: exists, downloaded, size in KB.
 function fileState(p) {
@@ -354,7 +344,7 @@ async function readAny(p) {
   lastError = fileState(p) + ". " + why.join("; ");
   return null;
 }
-// Copy the video. copy() can fail for a file from another app (OneDrive), so read and write it too.
+// Copy the video. If copy() fails, read and write it.
 // A copy of 0 KB counts as a fail.
 async function copyAny(from, to) {
   await fetchDown(from);
@@ -375,51 +365,64 @@ async function copyAny(from, to) {
   return fileState(from) + ". " + why.join("; ");
 }
 
-// My videos: Add video, your video lessons (with the line you are on), Delete. null = Back.
+// The videos in the iCloud folder, newest name first: { name, id, sub (its subtitle file or null) }.
+function inboxVideos() {
+  let names = [];
+  try { if (!fm.fileExists(INBOX)) fm.createDirectory(INBOX, true); names = fm.listContents(INBOX); } catch (e) {}
+  // A file that is still in the cloud can show as ".name.mp4.icloud".
+  names = names.map(n => { const m = String(n).match(/^\.(.+)\.icloud$/); return m ? m[1] : String(n); });
+  const subs = names.filter(n => SUB_EXT.test(n));
+  return names.filter(n => VIDEO_EXT.test(n)).sort().reverse().map(name => {
+    const base = name.replace(VIDEO_EXT, "").toLowerCase();
+    return { name, id: fileId(name), sub: subs.find(x => x.replace(SUB_EXT, "").toLowerCase() === base) || null };
+  });
+}
+function removeInbox(name) {
+  for (const n of [name, "." + name + ".icloud"]) try { const p = fm.joinPath(INBOX, n); if (fm.fileExists(p)) fm.remove(p); } catch (e) {}
+}
+
+// My videos: one row per video, tap to open. null = Back.
+// Rows: the videos in the iCloud folder, then videos that are only on the iPhone now.
 async function myVideos() {
   for (;;) {
     const lessons = (await listLessons()).filter(l => l.source === "video");
+    const inbox = inboxVideos();
+    const rows = inbox.map(v => ({ v, l: lessons.find(l => l.id === v.id) || null, title: v.name.replace(VIDEO_EXT, "") }));
+    for (const l of lessons) if (!rows.some(r => r.l === l)) rows.push({ v: null, l, title: l.title });
     const a = new Alert();
     a.title = "My videos";
-    a.message = lessons.length ? "Pick a video, or add one." : "Add a video: pick the video file, then its .srt file. Both can be in OneDrive.";
-    a.addAction("Add video");
-    for (const l of lessons) a.addAction(`${l.title}  (${l.last + 1}/${l.n})`);
-    if (lessons.length) a.addDestructiveAction("Delete a video");
+    a.message = rows.length ? "Tap a video." : "No videos yet. On the Mac, run tools/make_srt.sh: it puts your videos and their subtitles in iCloud Drive > Scriptable > Chinese Shadowing.";
+    for (const r of rows) a.addAction(r.title + "  (" + (r.l ? (r.l.last + 1) + "/" + r.l.n : r.v.sub ? "new" : "no subtitles yet") + ")");
+    if (rows.length) a.addDestructiveAction("Delete a video");
     a.addCancelAction("Back");
     const i = await a.presentSheet();
     if (i < 0) return null;
-    if (i === 0) { const l = await addVideo(); if (l) return l; continue; }
-    if (i - 1 < lessons.length) return await withReadings(await loadLesson(lessons[i - 1].id));
+    if (i < rows.length) {
+      const r = rows[i];
+      if (r.v && r.v.sub) { const l = await videoLesson(fm.joinPath(INBOX, r.v.name), fm.joinPath(INBOX, r.v.sub)); if (l) return l; continue; }
+      if (r.l) return await withReadings(await loadLesson(r.l.id));
+      await info("No subtitles yet", "On the Mac, run tools/make_srt.sh. It makes \"" + r.title + ".srt\" and puts it next to the video.");
+      continue;
+    }
     const d = new Alert();
     d.title = "Delete which video?";
-    lessons.forEach(l => d.addDestructiveAction(l.title));
+    d.message = "It is removed from the iPhone and from iCloud. The one in OneDrive on the Mac stays.";
+    rows.forEach(r => d.addDestructiveAction(r.title));
     d.addCancelAction("Cancel");
     const k = await d.presentSheet();
     if (k >= 0) {
-      const full = await loadLesson(lessons[k].id);
-      try { if (full && full.file && local.fileExists(local.joinPath(VIDEO_DIR, full.file))) local.remove(local.joinPath(VIDEO_DIR, full.file)); } catch (e) {}
-      fm.remove(lessonPath(lessons[k].id));
+      const r = rows[k];
+      if (r.l) {
+        const full = await loadLesson(r.l.id);
+        try { if (full && full.file && local.fileExists(local.joinPath(VIDEO_DIR, full.file))) local.remove(local.joinPath(VIDEO_DIR, full.file)); } catch (e) {}
+        fm.remove(lessonPath(r.l.id));
+      }
+      if (r.v) { removeInbox(r.v.name); if (r.v.sub) removeInbox(r.v.sub); }
     }
   }
 }
 
-// Pick the video, then its subtitles (either order works). Returns the new lesson, or null.
-async function addVideo() {
-  const first = await pickFile();
-  if (!first) return null;
-  let video = VIDEO_EXT.test(first) ? first : null, sub = SUB_EXT.test(first) ? first : null;
-  if (!video && !sub) { await info("Not a video", "You picked: " + baseName(first) + "\n\nPick a video file (.mp4 or .mov), then its .srt file."); return null; }
-  const second = await pickFile();
-  if (!second) return null;
-  if (!video && VIDEO_EXT.test(second)) video = second;
-  if (!sub && SUB_EXT.test(second)) sub = second;
-  if (!video) { await info("No video picked", "You picked: " + baseName(first) + ", " + baseName(second) + "\n\nPick a video file (.mp4 or .mov) and its .srt file."); return null; }
-  if (!sub) { await info("No subtitles picked", "Pick the .srt file of the video too. Make it on the Mac first (tools/make_srt.sh)."); return null; }
-  const lesson = await videoLesson(video, sub);
-  // The picker gives a temporary copy: remove it, so a 15 MB file does not stay behind.
-  for (const p of [video, sub]) try { if (/\/(tmp|Inbox)\//.test(p) && local.fileExists(p)) local.remove(p); } catch (e) {}
-  return lesson;
-}
+// Make the lesson of a video in the iCloud folder (or open the one it has). Returns it, or null.
 async function videoLesson(video, sub) {
   const name = baseName(video);
   const id = fileId(name);
@@ -428,7 +431,7 @@ async function videoLesson(video, sub) {
   const old = await loadLesson(id);
   if (old && old.file && local.fileExists(local.joinPath(VIDEO_DIR, old.file))) return await withReadings(old);
   const text = await readAny(sub);
-  if (!text) { await info("Could not read the subtitles", baseName(sub) + ": " + lastError + "\n\nIf it is in OneDrive, open it in the Files app once first, then try again."); return null; }
+  if (!text) { await info("Could not read the subtitles", baseName(sub) + ": " + lastError + "\n\nIt may still be coming down from iCloud. Open the Files app, wait for it, then try again."); return null; }
   const lines = normalizeLines(parseCaptions(text)).slice(0, 3000);
   if (!lines.length) { await info("No lines found", "The subtitle file is empty or not .srt / .vtt."); return null; }
   let why = "";
@@ -439,7 +442,7 @@ async function videoLesson(video, sub) {
     why = await copyAny(video, copy);
   } catch (e) { why = errText(e); }
   if (why) {
-    await info("Could not copy the video", baseName(video) + ": " + why + "\n\nIf it is in OneDrive, open it in the Files app once first, then try again.");
+    await info("Could not copy the video", baseName(video) + ": " + why + "\n\nIt may still be coming down from iCloud. Open the Files app, wait for it, then try again.");
     return null;
   }
   await warnNoDict();
@@ -635,7 +638,7 @@ async function library() {
     a.title = "Chinese Shadowing";
     a.message = "Version " + VERSION;
     a.addAction("YouTube");
-    a.addAction("My videos (OneDrive)");
+    a.addAction("My videos");
     a.addCancelAction("Close");
     const i = await a.presentSheet();
     if (i < 0) return null;
