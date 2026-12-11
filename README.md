@@ -12,6 +12,23 @@ Learn Chinese without opening an app. New words and radicals show up on your iPh
 
 Setup guide: [GUIDE.md](GUIDE.md)
 
+## Chinese Shadowing
+
+Shadow Chinese with videos you saved, on your iPhone. Shadowing means you say each line right after the speaker. For Chinese you also need the pinyin while you shadow, so every word has its pinyin above it, and the line being spoken stays right under the video.
+
+- Tap a line to jump the video there. **Repeat** plays a line again; hold it to loop the line.
+- **Shadow** makes the video wait after each line, so you have time to say it.
+- **0.5× / 0.75× / 1×** speed. Hide the pinyin or the characters to test yourself.
+- Tap a word in the line being played for its meaning and sound, and **Save** it to your words.
+- Videos play offline, and a lesson opens again at the line where you stopped.
+
+**Try it**
+1. Get **Scriptable** (free) from the App Store, then add and run the `Install` script: [GUIDE.md, steps 1 and 2](GUIDE.md#step-1-install-scriptable). You get `Chinese Shadowing` with the other scripts.
+2. Add a video. This part runs on a Mac: a script reads the Chinese subtitles printed on the video (or uses an .srt), cuts a long video into parts and sends them to the iPhone through iCloud Drive. Steps: [docs/add-a-video.md](docs/add-a-video.md).
+3. On the iPhone, run `Chinese Shadowing`, open **My videos** and tap the video.
+
+More on how it works: [GUIDE.md > Chinese Shadowing](GUIDE.md#chinese-shadowing). Use it with videos for your own study: each video belongs to its maker.
+
 ## What is inside
 
 | Folder | Files |
