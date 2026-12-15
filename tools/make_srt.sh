@@ -5,9 +5,9 @@
 # Then it copies each video and its .srt once to iCloud Drive > Scriptable > Chinese Shadowing,
 # where the iPhone app lists them (My videos). The names it has sent are kept in ".sent-to-iphone",
 # so a video you delete on the iPhone is not sent again. To send one again, remove its line there.
-# Usage: tools/make_srt.sh ["folder"]   (default: OneDrive > Chinese Shadowing)
+# Usage: tools/make_srt.sh ["folder"]   (default: OneDrive > Personal > projects > shadow > videos)
 set -euo pipefail
-DIR="${1:-$HOME/Library/CloudStorage/OneDrive-Personal/Chinese Shadowing}"
+DIR="${1:-$HOME/Library/CloudStorage/OneDrive-Personal/Personal/projects/shadow/videos}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${TMPDIR:-/tmp}/chinese-shadowing-ocr"
 mkdir -p "$WORK"

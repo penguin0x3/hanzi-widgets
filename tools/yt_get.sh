@@ -17,7 +17,7 @@
 # the parts and sends them to the iPhone. Parts get no translation line by themselves (a long video
 # is many AI calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
 set -euo pipefail
-DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Chinese Shadowing}"
+DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Personal/projects/shadow/videos}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # Its own work folder each run, so two runs never delete each other's download.
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/chinese-shadowing-yt.XXXXXX")"

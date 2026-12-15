@@ -4,7 +4,7 @@
 # This script downloads nothing: you save the video, it does the rest on this Mac.
 #
 # How:
-#   1. Save the video as .mp4 in OneDrive > Chinese Shadowing > long  (480p is enough).
+#   1. Save the video as .mp4 in OneDrive > Personal > projects > shadow > videos > long  (480p is enough).
 #   2. If you can also get its Chinese subtitles as .srt, save them there with the same name
 #      ("talk.mp4" and "talk.srt"). Without an .srt the script reads the subtitles printed on the
 #      picture, like make_srt.sh does (slow for a long video, and only if the video shows them).
@@ -14,7 +14,7 @@
 # sends the parts to the iPhone. Parts get no translation line by themselves (a long video is many
 # AI calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
 set -euo pipefail
-DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Chinese Shadowing}"
+DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Personal/projects/shadow/videos}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mins="${1:-12}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/chinese-shadowing-long.XXXXXX")"

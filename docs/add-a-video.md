@@ -9,7 +9,7 @@ which is built into macOS.
 
 ## Folders
 
-- On the Mac: OneDrive > **Chinese Shadowing** (set `SHADOW_DIR` to use another folder).
+- On the Mac: OneDrive > Personal > projects > shadow > **videos** (set `SHADOW_DIR` to use another folder).
   - `long/`: long videos to cut. `long/done/`: the ones already cut.
   - `videos.tsv`: the title of each video. `.sent-to-iphone`: what was sent.
 - On the iPhone: iCloud Drive > Scriptable > **Chinese Shadowing**. Every video there is in My videos.
