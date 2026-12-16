@@ -11,8 +11,7 @@
 #   3. Run:  tools/long_video.sh [minutes per part]
 # The file name becomes the title: "talk.mp4" gives "talk (1/9)", "talk (2/9)" ...
 # A finished video moves to long/done, so it is not cut again. Ends by running make_srt.sh, which
-# sends the parts to the iPhone. Parts get no translation line by themselves (a long video is many
-# AI calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
+# sends the parts to the iPhone. Every part gets its Vietnamese line too (one AI call a part).
 set -euo pipefail
 DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Personal/projects/shadow/videos}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -20,7 +19,7 @@ mins="${1:-12}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/chinese-shadowing-long.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$DIR/long/done"
-touch "$DIR/videos.tsv" "$DIR/.vi-skip"
+touch "$DIR/videos.tsv"
 shopt -s nullglob nocaseglob
 found=0
 for video in "$DIR/long"/*.mp4 "$DIR/long"/*.mov "$DIR/long"/*.m4v; do
@@ -57,7 +56,6 @@ for video in "$DIR/long"/*.mp4 "$DIR/long"/*.mov "$DIR/long"/*.m4v; do
     grep -v "^$name	" "$DIR/videos.tsv" > "$DIR/videos.tsv.new" || true
     printf '%s\t%s\t%s\t%s\n' "$name" "$(date +%-d/%-m)" "${secs:-0}" "$title ($((10#$n))/$total)" >> "$DIR/videos.tsv.new"
     mv "$DIR/videos.tsv.new" "$DIR/videos.tsv"
-    grep -qxF "$name" "$DIR/.vi-skip" || echo "$name" >> "$DIR/.vi-skip"
   done < "$WORK/parts.tsv"
   mv "$video" "$DIR/long/done/"; [ -f "${video%.*}.srt" ] && mv "${video%.*}.srt" "$DIR/long/done/"
 done

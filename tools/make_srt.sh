@@ -51,7 +51,7 @@ for v in "$DIR"/*.mp4 "$DIR"/*.mov "$DIR"/*.m4v; do
     fi
     continue
   fi
-  # Parts of a long video (tools/long_video.sh) are listed in ".vi-skip": no AI call for them.
+  # A video listed in ".vi-skip" (one file name a line, written by hand) gets no AI call.
   if [ -f "$DIR/.vi-skip" ] && grep -qxF "$name" "$DIR/.vi-skip"; then continue; fi
   command -v ask-agent >/dev/null 2>&1 || { echo "no ask-agent: no Vietnamese for $name"; continue; }
   ask="$(python3 "$HERE/subs/translate.py" prompt "$base.srt")"

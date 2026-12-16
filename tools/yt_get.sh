@@ -14,8 +14,7 @@
 # Only that profile's cookies are read, on this Mac, and they go to YouTube only. macOS asks for
 # the Keychain password: press Allow, not Always Allow.
 # Needs yt-dlp and ffmpeg (brew install yt-dlp ffmpeg). Ends by running make_srt.sh, which names
-# the parts and sends them to the iPhone. Parts get no translation line by themselves (a long video
-# is many AI calls): to translate one, remove its line from ".vi-skip" in the folder and run make_srt.sh.
+# the parts and sends them to the iPhone. Every part gets its Vietnamese line too (one AI call a part).
 set -euo pipefail
 DIR="${SHADOW_DIR:-$HOME/Library/CloudStorage/OneDrive-Personal/Personal/projects/shadow/videos}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -49,7 +48,7 @@ fi
 base="$(date +%Y%m%d)_yt-$id"
 python3 "$HERE/subs/split.py" "$subs" "$mins" "$WORK" "$base" > "$WORK/parts.tsv"
 total="$(wc -l < "$WORK/parts.tsv" | tr -d ' ')"
-touch "$DIR/videos.tsv" "$DIR/.vi-skip"
+touch "$DIR/videos.tsv"
 while IFS=$'\t' read -r n start end; do
   out="$DIR/$base-p$n.mp4"
   # A part made by an earlier run that stopped half way is kept if it plays to its end.
@@ -68,6 +67,5 @@ while IFS=$'\t' read -r n start end; do
   grep -v "^$name	" "$DIR/videos.tsv" > "$DIR/videos.tsv.new" || true
   printf '%s\t%s\t%s\t%s\n' "$name" "$(date +%-d/%-m)" "${secs:-0}" "$title ($((10#$n))/$total)" >> "$DIR/videos.tsv.new"
   mv "$DIR/videos.tsv.new" "$DIR/videos.tsv"
-  grep -qxF "$name" "$DIR/.vi-skip" || echo "$name" >> "$DIR/.vi-skip"
 done < "$WORK/parts.tsv"
 "$HERE/make_srt.sh" "$DIR"
