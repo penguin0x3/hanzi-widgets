@@ -499,6 +499,8 @@ check("Write opens a page for the word", o.html.length >= 1 && wp.includes("xiè
 check("Write page has the library and stroke data inside", wp.includes("// HanziWriter") && wp.includes('"src":"谢.json"') && wp.includes('CHARS = ["谢","谢"]'));
 check("Write page has the grid, Hint, Show strokes and Play", wp.includes('class="grid"') && wp.includes(">Hint<") && wp.includes(">Show strokes<") && wp.includes("say("));
 check("Write page has 3 rounds and the last round has no outline", wp.includes("ROUNDS = 3") && wp.includes("showOutline: round < ROUNDS && !finished"));
+check("after round 3 the word can be written again on an empty grid (Round 3 and Round 4 buttons)", wp.includes('onclick="goRound(ROUNDS)">Round 3<') && wp.includes('onclick="goRound(ROUNDS + 1)">Round 4<') && wp.includes("return counted ? ROUNDS + 1 : ROUNDS;") && scriptsOk(wp));
+check("writing a word again does not count it twice", wp.includes('if (first) act("done:" + WORD);'));
 check("Write page puts every character of the word in one row", wp.includes('id="pads"') && wp.includes("CHARS.map(function (c, i)") && wp.includes("(w - gap * (n - 1)) / n"));
 check("Write page asks to turn the phone for words of 3+ characters", wp.includes("CHARS.length >= 3") && wp.includes("Turn your phone sideways"));
 check("tapping another box plays its stroke order", wp.includes("function tapPad(i)") && wp.includes('.onclick = function () { tapPad(i); }'));

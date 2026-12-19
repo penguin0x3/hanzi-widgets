@@ -9,7 +9,8 @@
 // - MODE "random" (Write 2): words from your HSK levels, words not written yet first.
 // - MODE "saved" (Write Saved): the words you saved with the Save button, in a random order.
 // - Each word: 3 rounds per character. Rounds 1-2: trace over a faint character.
-//   Round 3: write it from memory on an empty grid.
+//   Round 3: write it from memory on an empty grid. Then the word is done, and
+//   Round 3 and Round 4 buttons open an empty grid again, as often as you like.
 // - A wrong stroke turns red. After 3 misses, the right stroke is shown.
 // - Words come from the HSK lists that Hourly Words saved, and your own words.
 // - This script only READS those lists. Its own progress is in hanzi-write.json,
@@ -24,7 +25,7 @@ const LIB_URL = "https://cdn.jsdelivr.net/npm/hanzi-writer@3.7.3/dist/hanzi-writ
 const DATA_URL = "https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/";
 const LEVELS = ["hsk1-2", "hsk3", "hsk4", "hsk5"];
 const LEVEL_NAMES = { "hsk1-2": "HSK 1-2", hsk3: "HSK 3", hsk4: "HSK 4", hsk5: "HSK 5", mine: "My words" };
-const ROUNDS = 3; // rounds per character; the last round has no outline
+const ROUNDS = 3; // rounds per character; the last round has no outline. One extra empty round opens after it
 
 const fm = FileManager.iCloud();
 const dir = fm.documentsDirectory();
@@ -248,7 +249,8 @@ function pageHTML(w, lib, strokes, levelName, canBack, theme, examples, radicals
 <div class="main">
 <div class="round"><span class="label" id="roundLabel"></span><div class="dots" id="dots"></div></div>
 <div class="pads" id="pads"></div>
-<div class="msg" id="msg"></div>
+<div class="under"><div class="msg" id="msg"></div>
+<div class="again" id="again"><span>Write again:</span><button class="play" id="again3" onclick="goRound(ROUNDS)">Round ${ROUNDS}</button><button class="play" id="again4" onclick="goRound(ROUNDS + 1)">Round ${ROUNDS + 1}</button></div></div>
 <div class="tip" id="tip">Turn your phone sideways for bigger boxes.</div>
 </div>` : `
 <div class="main"><div class="msg">Could not load the strokes for ${esc(w.hanzi)}. Check your internet and try again. A few rare characters have no stroke data.</div></div>`;
@@ -314,6 +316,9 @@ body { margin:0; padding:20px 20px 120px; background:var(--bg); color:var(--ink)
 }
 .msg { text-align:center; min-height:24px; margin-top:12px; color:var(--grey); }
 .msg.bad { color:var(--bad); } .msg.good { color:var(--ok); font-weight:600; }
+.again { display:none; justify-content:center; align-items:center; gap:8px; margin-top:8px; font-size:14px; color:var(--grey); }
+.again.on { display:flex; }
+@media (orientation: landscape) { .under { display:flex; justify-content:center; align-items:center; gap:14px; margin-top:10px; } .under .msg, .under .again { margin-top:0; } .again span { display:none; } }
 .bar { position:fixed; left:0; right:0; bottom:0; padding:12px 16px 30px; background:var(--bg); border-top:1px solid var(--line);
   display:flex; gap:8px; }
 .bar button { flex:1; font-size:15px; padding:13px 4px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
@@ -416,8 +421,10 @@ function toggleSave() {
 
 var WORD = ${forScript(w.hanzi)}, CHARS = ${forScript(chars)}, DATA = ${forScript(strokes)}, ROUNDS = ${ROUNDS};
 // All characters of the word sit in one row. Each round you write the whole word:
-// rounds 1-2 trace over the outline, the last round is from memory.
-var ci = 0, round = 1, writers = [], finished = false, size = 0;
+// rounds 1-2 trace over the outline, the last round is from memory. Then the word is
+// done (counted, only once) and round ROUNDS + 1 opens: one more empty grid.
+var ci = 0, round = 1, writers = [], finished = false, counted = false, size = 0;
+function lastRound() { return counted ? ROUNDS + 1 : ROUNDS; }
 var showing = false, showRun = 0, afterShow = null, charDone = false; // Show strokes is playing; showRun stops an old run after the boxes are made again
 var GRID = '<svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none"><g stroke="var(--line)" stroke-width="0.5" stroke-dasharray="2,2" fill="none">' +
   '<line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/><line x1="50" y1="0" x2="50" y2="100"/><line x1="0" y1="50" x2="100" y2="50"/></g></svg>';
@@ -434,9 +441,12 @@ function padSize() {
 }
 function draw() {
   var dots = "";
-  for (var r = 1; r <= ROUNDS; r++) dots += '<div class="dot ' + (finished || r < round ? "ok" : r === round ? "on" : "") + '"></div>';
+  for (var r = 1; r <= lastRound(); r++) dots += '<div class="dot ' + (r < round || (finished && r === round) ? "ok" : r === round ? "on" : "") + '"></div>';
   el("dots").innerHTML = dots;
-  el("roundLabel").textContent = finished ? "Done" : "Round " + round + " of " + ROUNDS + " · " + (round < ROUNDS ? "Trace" : "From memory");
+  el("roundLabel").textContent = finished ? "Done" : "Round " + round + " of " + lastRound() + " · " + (round < ROUNDS ? "Trace" : "From memory");
+  el("again").className = "again" + (counted ? " on" : "");
+  el("again3").className = "play" + (!finished && round === ROUNDS ? " on" : "");
+  el("again4").className = "play" + (!finished && round === ROUNDS + 1 ? " on" : "");
   for (var i = 0; i < CHARS.length; i++) el("p" + i).className = "pad" + (!finished && i === ci ? " on" : "");
   el("tip").style.display = CHARS.length >= 3 && !finished && window.innerHeight > window.innerWidth ? "block" : "none";
 }
@@ -490,10 +500,11 @@ function quizChar() {
       function goOn() {
         if (ci < CHARS.length - 1) { ci++; quizChar(); return; }
         if (round < ROUNDS) { round++; ci = 0; build(); return; }
-        finished = true; draw();
+        var first = !counted;
+        finished = counted = true; draw();
         writers.forEach(function (w) { w.showCharacter(); });
         note("Done! " + WORD, "good");
-        act("done:" + WORD);
+        if (first) act("done:" + WORD);
       }
     }
   });
@@ -548,7 +559,7 @@ if (CHARS.length) {
   });
   // Swipe outside the boxes: right to left goes to the next round, left to right to
   // the round before. Not on the boxes (a finger there writes a stroke), the buttons
-  // or the radical sheet. After round 3, Next word is still a button.
+  // or the radical sheet. Round 4 opens after round 3 is done. Next word is still a button.
   var sx = null, sy = 0;
   document.addEventListener("touchstart", function (e) {
     var t = e.target, ok = e.touches.length === 1 && !(t.closest && t.closest(".pad, .bar, .sheetbox, button"));
@@ -564,11 +575,12 @@ if (CHARS.length) {
   build();
 }
 // Go to round r: the word starts again from its first character and first stroke.
+// Also after the word is done: then the same round can start again too.
 function goRound(r) {
-  if (finished || showing || r < 1 || r > ROUNDS || r === round) return;
+  if (showing || r < 1 || r > lastRound() || (r === round && !finished)) return;
   writers.forEach(function (w) { try { w.cancelQuiz(); } catch (e) {} });
   clearTimeout(hintTimer);
-  round = r; ci = 0;
+  round = r; ci = 0; finished = false;
   build();
 }
 </script>
